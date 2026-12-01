@@ -37,7 +37,13 @@ class OnnxWaypointModel:
         x = (x - self.mean) / self.std
         return x[None]
 
-    def predict(self, bev_bgr: np.ndarray) -> Tuple[float, float]:
+    def predict(self, bev_bgr: np.ndarray) -> np.ndarray:
         out = self.sess.run(None, {self.input_name: self.preprocess(bev_bgr)})[0]
-        out = np.asarray(out).reshape(-1)
-        return float(out[0]), self.y_sign * float(out[1])
+        out = np.asarray(out, dtype=np.float32)
+        if out.shape != (1, 14):
+            raise ValueError(f'Expected ONNX output (1, 14), got {out.shape}')
+        if not np.isfinite(out).all():
+            raise ValueError('ONNX output contains NaN or infinity')
+        points = out.reshape(7, 2).copy()
+        points[:, 1] *= self.y_sign
+        return points

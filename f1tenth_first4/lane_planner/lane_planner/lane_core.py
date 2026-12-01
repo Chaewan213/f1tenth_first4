@@ -140,8 +140,16 @@ def lane_visibility(bev_bgr: np.ndarray, p: LaneParams) -> float:
     return float(np.clip(max(lr, rr) if min(lr, rr) == 0 else 0.5 * (lr + rr), 0.0, 1.0))
 
 
-def waypoint_plan(wp_xy: Optional[Tuple[float, float]], conf: float):
-    """학습 모델의 waypoint 1개를 경로로. tracker는 점이 1개면 그 점을 그대로 추종한다."""
+def waypoint_plan(wp_xy, conf: float):
+    """모델의 waypoint들을 입력 순서대로 경로로 반환한다."""
     if wp_xy is None:
         return [], 0.0
-    return [(float(wp_xy[0]), float(wp_xy[1]))], conf
+    points = np.asarray(wp_xy, dtype=float)
+    # 기존 단일 점 호출도 지원한다.
+    if points.shape == (2,):
+        points = points.reshape(1, 2)
+    if points.ndim != 2 or points.shape[1] != 2:
+        return [], 0.0
+    if not np.isfinite(points).all():
+        return [], 0.0
+    return [(float(x), float(y)) for x, y in points], conf

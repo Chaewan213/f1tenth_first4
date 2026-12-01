@@ -2,7 +2,7 @@
 
 백엔드
 - classic: HSV 임계값 + 슬라이딩 윈도우로 중심선을 만든다 (모델 없이 바로 동작)
-- onnx:    수업에서 학습한 waypoint 회귀 모델로 점 1개를 만든다
+- onnx:    학습한 waypoint 회귀 모델로 점 7개를 만든다
 이 노드는 /drive를 직접 발행하지 않는다.
 """
 import cv2
@@ -28,7 +28,8 @@ class LanePlannerNode(Node):
         self.input_is_bev = g('input_is_bev', False).value
         self.speed_limit = g('speed_limit', 1.5).value
         self.publish_debug = g('publish_debug_image', False).value
-        image_topic = g('image_topic', '/camera/image_raw').value
+        image_topic = g('image_topic', '/flir_camera/image_raw').value
+        self.model_x_offset_m = float(g('model_x_offset_m', 0.0).value)
 
         self.p = LaneParams(
             bev_width=g('bev_width', d.bev_width).value,
@@ -96,12 +97,18 @@ class LanePlannerNode(Node):
 
         if self.backend == 'onnx':
             conf = lane_core.lane_visibility(bev, self.p)
-            pts, conf = lane_core.waypoint_plan(self.model.predict(bev), conf)
+            try:
+                pts, conf = lane_core.waypoint_plan(self.model.predict(bev), conf)
+            except ValueError as exc:
+                self.get_logger().error(str(exc))
+                pts, conf = [], 0.0
         else:
             pts, conf = lane_core.classic_plan(bev, self.p)
 
         for x, y in pts:
-            plan.points.append(Point(x=x, y=y, z=0.0))
+            # Keep debug points in their original frame; offset only published ONNX points.
+            x_base = x + self.model_x_offset_m if self.backend == 'onnx' else x
+            plan.points.append(Point(x=float(x_base), y=float(y), z=0.0))
         plan.confidence = float(conf)
         self.pub.publish(plan)
 

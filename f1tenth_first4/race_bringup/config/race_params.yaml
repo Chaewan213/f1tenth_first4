@@ -30,7 +30,7 @@ gap_planner:
 lane_planner:
   ros__parameters:
     backend: classic             # classic | onnx
-    image_topic: /camera/image_raw   # 확인필요: 카메라 드라이버 토픽
+    image_topic: /flir_camera/image_raw   # 확인필요: 카메라 드라이버 토픽
     input_is_bev: false          # 시뮬처럼 BEV 이미지가 바로 들어오면 true
     speed_limit: 1.5
     publish_debug_image: false
@@ -52,7 +52,8 @@ lane_planner:
     # 확인필요: calibrate_homography 출력값으로 교체 (전부 0이면 차선 계획을 내지 않음)
     homography: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     # --- backend: onnx 일 때만 사용 (수업 학습 코드와 일치시킬 것) ---
-    model_path: ""               # 확인필요
+    model_x_offset_m: 0.0  # TODO: measured camera x in base_link [m]
+    model_path: "/home/hyu/skeleton/models/lane_waypoints.onnx"               # 확인필요
     model_input_width: 224       # 확인필요
     model_input_height: 224      # 확인필요
     model_mean: [0.485, 0.456, 0.406]   # 확인필요
