@@ -1,0 +1,1484 @@
+[INFO] [1796311900.319576353] [slam_gap_follow]: Loaded 499 waypoints
+[INFO] [1796311900.320289206] [slam_gap_follow]: Output topic: /slam_gap_test_drive
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: callback
+Line: 532
+Mode: PP
+526 
+527             pose = self.get_pose()
+528             points = self.scan_points(msg)
+529 
+530         except Exception:
+531 
+532             self.stop()
+533             return
+Scan age: 0.0
+Exception: "map" passed to lookupTransform argument target_frame does not exist. 
+=======================
+
+===== STOP REASON =====
+Function: callback
+Line: 532
+Mode: PP
+526 
+527             pose = self.get_pose()
+528             points = self.scan_points(msg)
+529 
+530         except Exception:
+531 
+532             self.stop()
+533             return
+Scan age: -0.009259839
+Exception: "map" passed to lookupTransform argument target_frame does not exist. 
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 438
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 457
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 453
+Near sensor hits: 2
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 447
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 451
+Near sensor hits: 2
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 471
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 414
+Near sensor hits: 2
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 408
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 358
+Near sensor hits: 2
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 464
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 453
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 454
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+[INFO] [1796311932.999183686] [slam_gap_follow]: PP -> GAP
+[INFO] [1796311934.099164053] [slam_gap_follow]: GAP -> PP
+
+===== LIDAR CHECK =====
+Filtered points: 405
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 374
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 346
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 356
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 470
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 389
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+[INFO] [1796311946.100078875] [slam_gap_follow]: PP -> GAP
+
+===== LIDAR CHECK =====
+Filtered points: 481
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+[INFO] [1796311948.499783857] [slam_gap_follow]: GAP -> PP
+[INFO] [1796311948.899975886] [slam_gap_follow]: PP -> GAP
+
+===== LIDAR CHECK =====
+Filtered points: 545
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 606
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+[INFO] [1796311953.299216155] [slam_gap_follow]: GAP -> PP
+
+===== LIDAR CHECK =====
+Filtered points: 1038
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 1215
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 1350
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 1262
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 1107
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 971
+Near sensor hits: 2
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 990
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 1009
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 1021
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+[INFO] [1796311971.498511184] [slam_gap_follow]: PP -> GAP
+
+===== LIDAR CHECK =====
+Filtered points: 640
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+[INFO] [1796311973.199131253] [slam_gap_follow]: GAP -> PP
+
+===== LIDAR CHECK =====
+Filtered points: 484
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 511
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 473
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 471
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 457
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 433
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 433
+Near sensor hits: 1
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 455
+Near sensor hits: 0
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 459
+Near sensor hits: 2
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 449
+Near sensor hits: 2
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== LIDAR CHECK =====
+Filtered points: 451
+Near sensor hits: 2
+Points inside: 0
+Inside coordinates:
+[]
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================
+
+===== STOP REASON =====
+Function: watchdog
+Line: 648
+Mode: PP
+642 
+643         if (
+644             self.last_scan is None
+645             or time.monotonic() - self.last_scan
+646             > SCAN_TIMEOUT
+647         ):
+648             self.stop()
+649 
+=======================

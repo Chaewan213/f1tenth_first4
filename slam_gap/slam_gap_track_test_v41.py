@@ -1,0 +1,897 @@
+import math
+import time
+import numpy as np
+from pathlib import Path
+
+import rclpy
+from rclpy.node import Node
+from rclpy.time import Time
+from rclpy.clock import Clock, ClockType
+from rclpy.qos import qos_profile_sensor_data
+
+from sensor_msgs.msg import LaserScan
+from nav_msgs.msg import OccupancyGrid
+from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
+from ackermann_msgs.msg import AckermannDriveStamped
+from tf2_ros import Buffer, TransformListener
+
+
+# =========================================
+# 1. PARAMETERS
+# =========================================
+
+BASE_FRAME = 'base_link'
+MAP_FRAME = 'map'
+SCAN_TOPIC = '/scan'
+
+WAYPOINT_FILE = (
+    Path(__file__).parent / 'waypoints_safe.csv'
+)
+
+# Vehicle
+WHEELBASE = 0.32
+CAR_WIDTH = 0.29
+REAR_X = 0.0
+FRONT_OVERHANG = 0.08
+REAR_OVERHANG = 0.10
+MAX_STEER = math.radians(20.0)
+SIDE_MARGIN = 0.005
+SAFETY_MARGIN = 0.10
+
+# Pure Pursuit
+LOOKAHEAD = 0.45
+ERPM_GAIN = 4614.0
+CURVE_ERPM = 3000.0
+STRAIGHT_ERPM = 5000.0
+MAX_PATH_ERROR = 0.70
+
+# Gap Follow
+GAP_SPEED = 2500.0 / ERPM_GAIN
+GAP_DISTANCE = 0.20
+GAP_GAIN = 0.8
+
+# Mode Switching
+ENTER_DIST = 0.25
+EXIT_DIST = 0.35
+CLEAR_TIME = 1.0
+
+# Safety
+STOP_DIST = 0.15
+SLOW_DIST = 0.30
+SCAN_TIMEOUT = 0.30
+TF_TIMEOUT = 0.60
+MAX_RANGE = 5.0
+
+
+def yaw_from_quat(q):
+    return math.atan2(
+        2 * (q.w*q.z + q.x*q.y),
+        1 - 2 * (q.y*q.y + q.z*q.z)
+    )
+
+
+class SlamGapFollow(Node):
+
+    def __init__(self):
+        super().__init__('slam_gap_follow')
+        self.declare_parameter('self_filter', False)
+        self.declare_parameter('max_erpm', 2000.0)
+        self.declare_parameter('straight_erpm', STRAIGHT_ERPM)
+        self.declare_parameter('map_topic', '/map')
+        self.grid = None
+        self._side = 0
+        self._gap_target = None
+        qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                         reliability=ReliabilityPolicy.RELIABLE)
+        self.map_sub = self.create_subscription(
+            OccupancyGrid, self.get_parameter('map_topic').value,
+            self.map_callback, qos)
+
+
+        # Default output is a test topic
+        self.declare_parameter(
+            'drive_topic', '/slam_gap_test_drive'
+        )
+
+        drive_topic = self.get_parameter(
+            'drive_topic'
+        ).value
+
+        # Load optimized waypoints only
+        candidate = WAYPOINT_FILE.with_name(
+            'waypoints_candidate.csv'
+        )
+
+        if not WAYPOINT_FILE.exists():
+            raise RuntimeError(
+                'waypoints_safe.csv not found'
+            )
+
+        if (
+            candidate.exists()
+            and candidate.read_bytes()
+            != WAYPOINT_FILE.read_bytes()
+        ):
+            raise RuntimeError(
+                'Safe waypoint file may be outdated'
+            )
+
+        self.wp = np.loadtxt(
+            WAYPOINT_FILE,
+            delimiter=',',
+            ndmin=2
+        )
+
+        if (
+            len(self.wp) < 10
+            or self.wp.shape[1] != 2
+            or not np.all(np.isfinite(self.wp))
+        ):
+            raise RuntimeError('Invalid waypoints')
+
+        segments = (
+            np.roll(self.wp, -1, axis=0)
+            - self.wp
+        )
+
+        if np.max(
+            np.linalg.norm(segments, axis=1)
+        ) > 0.15:
+            raise RuntimeError(
+                'Waypoint interval too large'
+            )
+
+        self.index = None
+        self.mode = 'PP'
+        self.clear_since = None
+        self.last_scan = None
+
+        self.buffer = Buffer()
+        self.listener = TransformListener(
+            self.buffer, self
+        )
+
+        self.pub = self.create_publisher(
+            AckermannDriveStamped,
+            drive_topic, 10
+        )
+
+        self.sub = self.create_subscription(
+            LaserScan,
+            SCAN_TOPIC,
+            self.callback,
+            qos_profile_sensor_data
+        )
+
+        self.watch_clock = Clock(
+            clock_type=ClockType.STEADY_TIME
+        )
+
+        self.timer = self.create_timer(
+            0.1,
+            self.watchdog,
+            clock=self.watch_clock
+        )
+
+        self.get_logger().info(
+            f'Loaded {len(self.wp)} waypoints'
+        )
+
+        self.get_logger().info(
+            f'Output topic: {drive_topic}'
+        )
+
+
+    # =====================================
+    # 2. LOCALIZATION
+    # =====================================
+
+    def get_pose(self):
+
+        tf = self.buffer.lookup_transform(
+            MAP_FRAME, BASE_FRAME, Time()
+        )
+
+        now = self.get_clock().now().nanoseconds
+        stamp = Time.from_msg(
+            tf.header.stamp
+        ).nanoseconds
+
+        if abs(now - stamp) / 1e9 > TF_TIMEOUT:
+            return None
+
+        t = tf.transform.translation
+        yaw = yaw_from_quat(
+            tf.transform.rotation
+        )
+
+        return (
+            t.x + REAR_X * math.cos(yaw),
+            t.y + REAR_X * math.sin(yaw),
+            yaw
+        )
+
+
+    # =====================================
+    # 3. PURE PURSUIT
+    # =====================================
+
+
+    def pure_pursuit(self, pose):
+
+        x, y, yaw = pose
+
+        delta = self.wp - np.array([x, y])
+
+        c = math.cos(yaw)
+        s = math.sin(yaw)
+
+        lx = c*delta[:,0] + s*delta[:,1]
+        ly = -s*delta[:,0] + c*delta[:,1]
+
+        distance = np.hypot(lx, ly)
+        n = len(self.wp)
+
+        tangent = np.roll(self.wp, -3, axis=0) - self.wp
+
+        forward = (
+            tangent[:,0]*c + tangent[:,1]*s
+        ) > 0
+
+        if self.index is None:
+            candidates = np.arange(n)
+        else:
+            candidates = (
+                self.index + np.arange(-8, 61)
+            ) % n
+
+        candidates = candidates[forward[candidates]]
+
+        nearest = None
+
+        if len(candidates):
+            nearest = int(
+                candidates[np.argmin(distance[candidates])]
+            )
+
+        if nearest is None or distance[nearest] > MAX_PATH_ERROR:
+
+            candidates = np.flatnonzero(forward)
+
+            if len(candidates) == 0:
+                return None
+
+            if self.index is not None:
+                # Do not jump to an unrelated track section.
+                step = (candidates-self.index) % n
+                nearby = (step <= 100) | (step >= n-15)
+                candidates = candidates[nearby]
+
+            if len(candidates) == 0:
+                return None
+
+            nearest = int(
+                candidates[np.argmin(distance[candidates])]
+            )
+
+            self.get_logger().info(
+                f'WP RESELECT index={nearest} '
+                f'error={distance[nearest]:.3f}',
+                throttle_duration_sec=0.5
+            )
+
+        if distance[nearest] > MAX_PATH_ERROR:
+            self.get_logger().warning(
+                f'PATH ERROR={distance[nearest]:.3f}',
+                throttle_duration_sec=0.5
+            )
+            return None
+
+        self.index = nearest
+
+        # Preview the upcoming curve.
+
+        preview = 0.0
+        length = 0.0
+
+        for step in range(1, min(n, 80)):
+
+            i = (nearest+step-1) % n
+            j = (nearest+step) % n
+
+            length += float(
+                np.linalg.norm(self.wp[j]-self.wp[i])
+            )
+
+            if length > 0.90:
+                break
+
+            if length >= 0.35 and lx[j] > 0.05:
+
+                angle = math.atan2(
+                    2*WHEELBASE*ly[j],
+                    max(distance[j]**2, 0.001)
+                )
+
+                preview = max(preview, abs(angle))
+
+        self._curve_preview = preview
+
+        u = float(np.clip(
+            (math.degrees(preview)-5.0)/15.0,
+            0.0, 1.0
+        ))
+
+        lookahead = 0.45-0.10*u
+
+        # Select a forward target along the path.
+
+        for step in range(min(n, 80)):
+
+            idx = (nearest+step) % n
+
+            if lx[idx] > 0.05 and distance[idx] >= lookahead:
+
+                if distance[idx] > 2*lookahead:
+                    return None
+
+                steer = math.atan(
+                    2*WHEELBASE*ly[idx]
+                    / max(distance[idx]**2, 0.001)
+                )
+
+                return float(np.clip(
+                    steer, -MAX_STEER, MAX_STEER
+                ))
+
+        return None
+
+
+    def scan_points(self, msg):
+
+        raw = np.asarray(msg.ranges, dtype=float)
+
+        angles = (
+            msg.angle_min
+            + np.arange(len(raw))
+            * msg.angle_increment
+        )
+
+        tf = self.buffer.lookup_transform(
+            BASE_FRAME,
+            msg.header.frame_id,
+            Time()
+        )
+
+        t = tf.transform.translation
+        yaw = yaw_from_quat(
+            tf.transform.rotation
+        )
+
+        angles += yaw
+
+        angles = np.arctan2(
+            np.sin(angles),
+            np.cos(angles)
+        )
+
+        # Valid LiDAR measurements
+        hit = (
+            np.isfinite(raw)
+            & (raw >= msg.range_min)
+            & (raw <= msg.range_max)
+            & (raw > 0)
+        )
+
+        self.scan_angles = angles
+        self.scan_hit = hit
+        self.lidar_xy = np.array([t.x - REAR_X, t.y])
+
+        mask = hit & (raw <= MAX_RANGE)
+
+        x = (
+            raw[mask] * np.cos(angles[mask])
+            + t.x - REAR_X
+        )
+
+        y = (
+            raw[mask] * np.sin(angles[mask])
+            + t.y
+        )
+
+        points = np.column_stack([x, y])
+
+        # Confirmed vehicle self-detection regions
+        if self.get_parameter('self_filter').value:
+
+            bx = points[:, 0] + REAR_X
+            by = points[:, 1]
+
+            body_a = (
+                (bx >= 0.130)
+                & (bx <= 0.175)
+                & (by >= -0.105)
+                & (by <= -0.070)
+            )
+
+            body_b = (
+                (bx >= 0.235)
+                & (bx <= 0.260)
+                & (by >= -0.055)
+                & (by <= -0.025)
+            )
+
+            body_c = (
+                (bx >= 0.235)
+                & (bx <= 0.270)
+                & (by >= -0.025)
+                & (by <= 0.000)
+            )
+
+            points = points[
+                ~(body_a | body_b | body_c |
+                ((bx >= 0.200) & (bx <= 0.238) &
+                 (by >= -0.055) & (by <= -0.030)) |
+                ((bx >= 0.165) & (bx <= 0.200) &
+                 (by >= 0.045) & (by <= 0.070)))
+            ]
+
+        return points
+
+
+    # =====================================
+    # 5. PREDICTED PATH COLLISION CHECK
+    # =====================================
+
+    def path_free(self, points, steer, horizon):
+
+        k = math.tan(steer) / WHEELBASE
+
+        half_width = CAR_WIDTH/2 + SIDE_MARGIN
+
+        front = (
+            WHEELBASE + FRONT_OVERHANG
+            + SAFETY_MARGIN
+        )
+
+        rear = REAR_OVERHANG + SAFETY_MARGIN
+
+        steps = max(
+            2, math.ceil(horizon / 0.04) + 1
+        )
+
+        for d in np.linspace(0, horizon, steps):
+
+            heading = k * d
+
+            if abs(k) < 1e-6:
+
+                px, py = d, 0.0
+
+            else:
+
+                px = math.sin(heading) / k
+
+                py = (
+                    1 - math.cos(heading)
+                ) / k
+
+            dx = points[:, 0] - px
+            dy = points[:, 1] - py
+
+            c = math.cos(heading)
+            s = math.sin(heading)
+
+            lx = c * dx + s * dy
+            ly = -s * dx + c * dy
+
+            collision = (
+                (lx >= -rear)
+                & (lx <= front)
+                & (np.abs(ly) <= half_width)
+            )
+
+            if np.any(collision):
+                return False
+
+        return True
+
+
+    # =====================================
+    # 6. GAP FOLLOW
+    # =====================================
+
+    def map_callback(self, msg):
+        if msg.header.frame_id.lstrip('/') != MAP_FRAME or msg.info.resolution <= 0:
+            self.grid = None
+            return
+        a = np.asarray(msg.data, dtype=np.int16)
+        if a.size != msg.info.width * msg.info.height:
+            self.grid = None
+            return
+        self.grid = (a.reshape(msg.info.height, msg.info.width), msg.info)
+
+    def classify(self, points, pose):
+        # 0=unknown/uncertain, 1=known wall, 2=new return in mapped free space.
+        grid, info = self.grid
+        x, y, yaw = pose
+        c, s = math.cos(yaw), math.sin(yaw)
+        mx = x + c*points[:,0] - s*points[:,1]
+        my = y + s*points[:,0] + c*points[:,1]
+        o = info.origin
+        a = yaw_from_quat(o.orientation)
+        dx, dy = mx-o.position.x, my-o.position.y
+        ix = np.floor((math.cos(a)*dx+math.sin(a)*dy)/info.resolution).astype(int)
+        iy = np.floor((-math.sin(a)*dx+math.cos(a)*dy)/info.resolution).astype(int)
+        wall = np.zeros(len(points), dtype=bool)
+        free = np.ones(len(points), dtype=bool)
+        r = max(1, math.ceil(0.10/info.resolution))
+        for j in range(-r,r+1):
+            for i in range(-r,r+1):
+                xx, yy = ix+i, iy+j
+                ok = (xx>=0)&(xx<grid.shape[1])&(yy>=0)&(yy<grid.shape[0])
+                v = np.full(len(points), -1, dtype=np.int16)
+                v[ok] = grid[yy[ok],xx[ok]]
+                wall |= v>=65
+                free &= (v>=0)&(v<=25)
+        return np.where(wall,1,np.where(free,2,0))
+
+    def coverage(self, steer, horizon):
+        # Inspect bearings to the forward face of the swept vehicle.
+        # This is a directional coverage heuristic, not proof of free space.
+        k = math.tan(steer)/WHEELBASE
+        bearings = []
+        front = WHEELBASE+FRONT_OVERHANG+SAFETY_MARGIN
+        w = CAR_WIDTH/2+SIDE_MARGIN
+        for d in np.linspace(0,horizon,7):
+            h=k*d
+            px,py=(d,0.) if abs(k)<1e-6 else (math.sin(h)/k,(1-math.cos(h))/k)
+            for y in np.linspace(-w,w,5):
+                xx=px+math.cos(h)*front-math.sin(h)*y-self.lidar_xy[0]
+                yy=py+math.sin(h)*front+math.cos(h)*y-self.lidar_xy[1]
+                bearings.append(math.atan2(yy,xx))
+        lo=min(bearings)-math.radians(3)
+        hi=max(bearings)+math.radians(3)
+        if lo < -math.pi/2 or hi > math.pi/2:
+            return False
+        angles, hit = self.scan_angles, self.scan_hit
+        sector=(angles>=lo)&(angles<=hi)
+        if np.count_nonzero(sector)<10:
+            return False
+        observed=np.sort(angles[sector&hit])
+        gaps=np.diff(np.r_[lo,observed,hi])
+        ratio=float(np.mean(hit[sector]))
+        gap=float(np.max(gaps))
+        if ratio<0.50 or gap>math.radians(8):
+            self.get_logger().warning(
+                f'COVERAGE ratio={ratio:.2f} gap={math.degrees(gap):.1f} '
+                f'window={math.degrees(lo):.1f}:{math.degrees(hi):.1f}',
+                throttle_duration_sec=1.0)
+            return False
+        return True
+
+
+    def obstacle_alongside(self, novel):
+
+        if len(novel) == 0:
+            return False
+
+        x = novel[:, 0]
+        y = np.abs(novel[:, 1])
+
+        alongside = (
+            (x >= -REAR_OVERHANG-0.05)
+            & (x <= WHEELBASE+FRONT_OVERHANG+0.10)
+            & (y >= CAR_WIDTH/2)
+            & (y <= CAR_WIDTH/2+0.25)
+        )
+
+        return np.count_nonzero(alongside) >= 3
+
+
+    def local_target(self, points, pp, prefer_side):
+        # Temporary lookahead targets on reachable constant-curvature arcs.
+        # Reject unsafe arcs; keep a feasible previous avoidance side.
+        options=[]
+        for steer in np.linspace(-MAX_STEER, MAX_STEER, 41):
+            k=math.tan(steer)/WHEELBASE
+            for d in (0.55,0.45,0.35,0.20):
+                if not self.path_free(points,steer,d):
+                    continue
+                if not self.coverage(steer,d):
+                    continue
+                xx,yy=(d,0.) if abs(k)<1e-6 else (math.sin(k*d)/k,(1-math.cos(k*d))/k)
+                side=0 if abs(yy)<0.015 else int(np.sign(yy))
+                # Prefer longitudinal progress and smooth PP rejoining.
+                score=3*d-0.35*abs(steer-pp)
+                if self._gap_target is not None:
+                    score-=0.20*abs(steer-self._gap_target)
+                options.append((score, float(steer), side, xx, yy))
+                break
+        if not options:
+            return None
+        same=[o for o in options if o[2]==prefer_side] if prefer_side else []
+        best=max(same or options,key=lambda o:o[0])
+        self._side=best[2]
+        self._gap_target=best[1]
+        self.get_logger().info(f'LOCAL target=({best[3]:.2f},{best[4]:.2f}) '
+            f'steer={math.degrees(best[1]):.1f}', throttle_duration_sec=0.5)
+        return best[1]
+
+    def set_mode(self, mode):
+
+        if mode != self.mode:
+
+            self.get_logger().info(
+                f'{self.mode} -> {mode}'
+            )
+
+            self.mode = mode
+            self.clear_since = None
+
+
+    # =====================================
+    # 8. MAIN CONTROL
+    # =====================================
+
+    def callback(self, msg):
+        start=time.monotonic()
+        self.last_scan=start
+        now=self.get_clock().now().nanoseconds
+        stamp=Time.from_msg(msg.header.stamp).nanoseconds
+        if abs(now-stamp)/1e9>SCAN_TIMEOUT:
+            self.stop(); return
+        try:
+            pose=self.get_pose()
+            points=self.scan_points(msg)
+            if pose is None or points is None or self.grid is None:
+                self.get_logger().warning('STOP: map/pose/scan unavailable',throttle_duration_sec=1.0)
+                self.stop(); return
+            pp=self.pure_pursuit(pose)
+            if pp is None:
+                self.get_logger().warning('STOP: PP unavailable',throttle_duration_sec=1.0)
+                self.stop(); return
+            # Front returns for mode selection; all returns for swept collision.
+            front=points[points[:,0]>=self.lidar_xy[0]]
+            labels=self.classify(front,pose)
+            novel=front[labels==2]
+            novel_clear=self.path_free(novel,pp,ENTER_DIST)
+            pp_clear=self.path_free(points,pp,ENTER_DIST)
+            all_labels = self.classify(points, pose)
+            all_novel = points[all_labels == 2]
+
+            alongside = self.obstacle_alongside(all_novel)
+
+            if not novel_clear or (
+                self.mode == 'GAP' and alongside
+            ):
+                self.set_mode('GAP')
+                self.clear_since=None
+            elif not pp_clear and self.mode!='GAP':
+                self.set_mode('CORRECT')
+            elif self.mode!='PP':
+                if self.path_free(points,pp,EXIT_DIST):
+                    if self.clear_since is None:
+                        self.clear_since=start
+                    elif start-self.clear_since>=CLEAR_TIME:
+                        self.set_mode('PP')
+                else:
+                    self.clear_since=None
+
+            target = pp
+
+            passing = (
+                self.mode == 'GAP'
+                and alongside
+                and self.path_free(points, 0.0, 0.35)
+                and self.coverage(0.0, 0.35)
+            )
+
+            if passing:
+
+                target = 0.0
+
+                self.clear_since = None
+
+                self.get_logger().info(
+                    'PASS: straight corridor',
+                    throttle_duration_sec=0.5
+                )
+
+            elif not pp_clear or (
+                self.mode == 'GAP' and alongside
+            ):
+
+                target = self.local_target(
+                    points, pp, self._side
+                )
+
+                if target is None:
+                    self.get_logger().warning(
+                        'STOP: no safe local target',
+                        throttle_duration_sec=1.0
+                    )
+                    self.stop()
+                    return
+
+            else:
+                self._side = 0
+                self._gap_target = None
+
+            prev=getattr(self,'_last_steer',0.)
+            dt=min(.1,max(0.,time.monotonic()-getattr(self,'_last_steer_time',start-.05)))
+            rate=120 if pp_clear and not passing else 150
+            delta=target-prev
+            if abs(delta)<math.radians(1): delta=0.
+            steer=float(np.clip(prev+np.clip(delta,-math.radians(rate)*dt,math.radians(rate)*dt),-MAX_STEER,MAX_STEER))
+            # 0–5 deg: straight target; >=15 deg: curve target.
+            straight=float(np.clip(self.get_parameter('straight_erpm').value,3000.,5000.))
+
+            preview = getattr(self, '_curve_preview', 0.0)
+
+            angle = max(
+                abs(math.degrees(pp)),
+                abs(math.degrees(steer)),
+                math.degrees(preview)
+            )
+
+            u = float(np.clip(
+                (angle-5.0)/10.0, 0.0, 1.0
+            ))
+
+            erpm = straight+(CURVE_ERPM-straight)*u
+
+            if self.mode in ('GAP', 'CORRECT'):
+                erpm = min(erpm, 2500.0)
+
+            erpm = min(erpm, float(np.clip(
+                self.get_parameter('max_erpm').value,
+                0.0, 5000.0
+            )))
+
+            speed=erpm/ERPM_GAIN
+            # Extra stopping distance at higher speed; assumptions must be validated.
+            # 0.15 s response and 1.0 m/s^2 braking are provisional, not measurements.
+            recent = getattr(self, '_last_nonzero_speed', 0.)
+            if time.monotonic()-getattr(self,'_last_nonzero_time',0.)>1.0:
+                recent=0.
+            braking_speed=max(speed,recent)
+
+            chosen = None
+
+            for trial in sorted(
+                set([erpm, min(erpm, 2500.0),
+                     min(erpm, 1800.0),
+                     min(erpm, 1200.0)]),
+                reverse=True
+            ):
+
+                trial_speed = trial/ERPM_GAIN
+                v_check = max(trial_speed, recent)
+
+                stop_dist = max(
+                    STOP_DIST,
+                    v_check*.15 + v_check*v_check/2. + .05
+                )
+
+                horizon = max(
+                    0.0, stop_dist-SAFETY_MARGIN
+                )
+
+                if (
+                    self.coverage(
+                        steer, max(ENTER_DIST, horizon)
+                    )
+                    and self.path_free(
+                        points, steer, horizon
+                    )
+                ):
+                    chosen = trial
+                    break
+
+            if chosen is None:
+
+                alternate = self.local_target(
+                    points, pp, self._side
+                )
+
+                if alternate is not None:
+                    self.get_logger().info(
+                        f'RETRY steer={math.degrees(alternate):.1f}',
+                        throttle_duration_sec=0.5
+                    )
+
+                    # Steer while stopped, then reassess.
+                    self.publish(0.0, alternate)
+                    return
+
+                self.get_logger().warning(
+                    'STOP: no safe braking path',
+                    throttle_duration_sec=0.5
+                )
+                self.stop()
+                return
+
+            erpm = chosen
+            speed = erpm/ERPM_GAIN
+
+            if time.monotonic()-start>SCAN_TIMEOUT:
+                self.stop(); return
+            self.get_logger().info(f'{self.mode} pose=({pose[0]:.2f},{pose[1]:.2f}) '
+                f'pp={math.degrees(pp):.1f} cmd={math.degrees(steer):.1f} '
+                f'new={len(novel)} erpm={erpm:.0f} stop={stop_dist:.2f}',throttle_duration_sec=.5)
+            self.publish(speed,steer)
+        except Exception as exc:
+            self.get_logger().warning(f'STOP: {exc}',throttle_duration_sec=1.0)
+            self.stop()
+
+    # =====================================
+    # 9. DRIVE COMMAND
+    # =====================================
+
+    def publish(self, speed, steer):
+        if speed>0:
+            self._last_nonzero_speed=float(speed)
+            self._last_nonzero_time=time.monotonic()
+        self._last_steer = float(steer)
+        self._last_steer_time = time.monotonic()
+
+
+        msg = AckermannDriveStamped()
+
+        msg.header.stamp = (
+            self.get_clock().now().to_msg()
+        )
+
+        msg.header.frame_id = BASE_FRAME
+
+        msg.drive.speed = float(speed)
+        msg.drive.steering_angle = float(steer)
+
+        self.pub.publish(msg)
+
+
+    def stop(self):
+
+        self.clear_since = None
+        self.publish(0.0, getattr(self, '_last_steer', 0.0))
+
+
+    def watchdog(self):
+
+        if (
+            self.last_scan is None
+            or time.monotonic() - self.last_scan
+            > SCAN_TIMEOUT
+        ):
+            self.stop()
+
+
+def main():
+
+    rclpy.init()
+    node = None
+
+    try:
+
+        node = SlamGapFollow()
+        rclpy.spin(node)
+
+    except KeyboardInterrupt:
+        pass
+
+    finally:
+
+        if node is not None:
+
+            if rclpy.ok():
+                node.stop()
+
+            node.destroy_node()
+
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()
