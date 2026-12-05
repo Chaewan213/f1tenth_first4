@@ -1,5 +1,7 @@
 # f1tenth_first4
 
+> 12/5 C-2 카메라 모델·TensorRT 연결 코드는 실제 빌드 대상인 `f1tenth_first4/lane_planner/`에 있습니다. [배포·3개 터미널 실행·검증 기록](f1tenth_first4/docs/c2_car_model_20261205.md)을 참고하세요. 루트의 동명 사본과 구분해야 합니다.
+
 F1TENTH 레이스 주행 스택 (ROS 2 Humble, Jetson Orin Nano). 코스: 1/4 카메라 차선 구간 + 3/4 라이다 파이프 통로·장애물 구간, 3바퀴.
 
 ## 구조
@@ -61,10 +63,11 @@ bash tools/run_core_tests.sh
 
 ## 실차 전에 채울 값
 
-[docs/TODO_VALUES.md](docs/TODO_VALUES.md)의 "확인필요" 항목을 먼저 채우세요. 특히 `homography`가 비어 있으면 lane_planner는 신뢰도 0만 내보내므로 LANE 모드로 들어가지 않습니다.
+[docs/TODO_VALUES.md](docs/TODO_VALUES.md)의 "확인필요" 항목을 먼저 채우세요. Classic·기존 `model_path`는 유효한 `homography`가 필요합니다. 빌드 대상의 새 `model_dir` 경로는 번들 보정 파일을 사용하므로 아래 C-2 안내를 따르세요.
 
 ## 문서
 
+- [C-2 car_model·TensorRT 배포·검증](f1tenth_first4/docs/c2_car_model_20261205.md): 실제 빌드 대상 코드와 12/5 점검 결과
 - [docs/RUN_ON_CAR.md](docs/RUN_ON_CAR.md): 실차 전원 켜기 → SSH → 주행 → 종료 절차
 - [docs/interfaces.md](docs/interfaces.md): 토픽·좌표계·단위 규약
 - [docs/TODO_VALUES.md](docs/TODO_VALUES.md): 확인필요 값 목록

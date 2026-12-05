@@ -1,0 +1,16 @@
+# Stationary, isolated TensorRT check. Keep the team's race_params.yaml unchanged.
+lane_planner:
+  ros__parameters:
+    backend: onnx
+    model_dir: /home/hyu/c2_onnx_check_20261205/car_model
+    model_device: tensorrt
+    model_engine_path: /home/hyu/c2_onnx_check_20261205/engines/model_fp32.engine
+    model_x_offset_m: 0.0
+    image_topic: /c2_check/image_raw
+    input_is_bev: false
+    speed_limit: 0.0
+    publish_debug_image: true
+    hsv_low: [18, 50, 60]
+    hsv_high: [36, 255, 255]
+    lane_width_m: 0.8
+    window_margin: 20

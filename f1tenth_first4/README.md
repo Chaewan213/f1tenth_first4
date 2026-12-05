@@ -59,10 +59,11 @@ bash tools/run_core_tests.sh
 
 ## 실차 전에 채울 값
 
-[docs/TODO_VALUES.md](docs/TODO_VALUES.md)의 "확인필요" 항목을 먼저 채우세요. 특히 `homography`가 비어 있으면 lane_planner는 신뢰도 0만 내보내므로 LANE 모드로 들어가지 않습니다.
+[docs/TODO_VALUES.md](docs/TODO_VALUES.md)의 "확인필요" 항목을 먼저 채우세요. Classic과 기존 `model_path` 경로는 유효한 `homography`가 필요합니다. 새 `model_dir` 번들 경로는 번들의 왜곡 보정·`H_i2g.npy`·BEV 설정을 사용하므로 Classic homography 검사를 건너뜁니다.
 
 ## 문서
 
+- [docs/c2_car_model_20261205.md](docs/c2_car_model_20261205.md): C-1 모델 묶음 연결, CPU/TensorRT 점검, 12/5 검증 결과와 남은 작업
 - [docs/interfaces.md](docs/interfaces.md): 토픽·좌표계·단위 규약
 - [docs/TODO_VALUES.md](docs/TODO_VALUES.md): 확인필요 값 목록
 - [docs/camera_pipeline.md](docs/camera_pipeline.md): 카메라 캘리브레이션, Colab 학습, 모델 배포 절차

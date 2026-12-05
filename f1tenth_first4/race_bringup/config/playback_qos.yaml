@@ -1,0 +1,10 @@
+/flir_camera/image_raw:
+  reliability: best_effort
+  durability: volatile
+  history: keep_last
+  depth: 5
+/flir_camera/camera_info:
+  reliability: best_effort
+  durability: volatile
+  history: keep_last
+  depth: 5

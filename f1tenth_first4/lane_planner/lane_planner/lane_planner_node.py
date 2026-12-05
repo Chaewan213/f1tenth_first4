@@ -2,7 +2,7 @@
 
 백엔드
 - classic: HSV 임계값 + 슬라이딩 윈도우로 중심선을 만든다 (모델 없이 바로 동작)
-- onnx:    학습한 waypoint 회귀 모델로 점 7개를 만든다
+- onnx:    model_dir 번들은 1점/7점 등 모델 출력 개수대로, 기존 model_path는 7점
 이 노드는 /drive를 직접 발행하지 않는다.
 """
 import cv2
@@ -30,6 +30,9 @@ class LanePlannerNode(Node):
         self.publish_debug = g('publish_debug_image', False).value
         image_topic = g('image_topic', '/flir_camera/image_raw').value
         self.model_x_offset_m = float(g('model_x_offset_m', 0.0).value)
+        model_dir = g('model_dir', '').value
+        model_device = g('model_device', 'cpu').value
+        model_engine_path = g('model_engine_path', '').value
 
         self.p = LaneParams(
             bev_width=g('bev_width', d.bev_width).value,
@@ -51,7 +54,20 @@ class LanePlannerNode(Node):
         )
 
         self.model = None
-        if self.backend == 'onnx':
+        self.car_model = None
+        if self.backend == 'onnx' and model_dir:
+            from lane_planner.car_model_backend import CarModelBackend
+            if self.model_x_offset_m != 0.0:
+                raise ValueError('car_model outputs already use base_link; model_x_offset_m must be 0.0')
+            if self.input_is_bev:
+                raise ValueError('car_model model_dir expects raw camera input; input_is_bev must be false')
+            self.car_model = CarModelBackend(model_dir, model_device, model_engine_path)
+            self.p = self.car_model.lane_params(self.p)
+            self.get_logger().info(
+                f'car_model: {model_dir} ({self.car_model.provider}), '
+                f'BEV {self.p.bev_width}x{self.p.bev_height}, '
+                f'{self.car_model.point_count} waypoint(s), base_link')
+        elif self.backend == 'onnx':
             from lane_planner.waypoint_model import OnnxWaypointModel
             self.model = OnnxWaypointModel(
                 model_path=g('model_path', '').value,
@@ -66,7 +82,7 @@ class LanePlannerNode(Node):
             self.get_logger().warn(f"backend '{self.backend}' 미지원, classic 사용")
             self.backend = 'classic'
 
-        if not self.input_is_bev and not lane_core.homography_valid(self.p.homography):
+        if self.requires_homography() and not lane_core.homography_valid(self.p.homography):
             self.get_logger().error(
                 'homography가 비어 있습니다(확인필요). calibrate_homography로 구한 값을 '
                 'race_params.yaml에 넣으세요. 그 전까지 confidence=0으로 발행합니다.')
@@ -77,6 +93,9 @@ class LanePlannerNode(Node):
         self.sub = self.create_subscription(Image, image_topic, self.on_image, qos_profile_sensor_data)
         self.get_logger().info(f'lane_planner started (backend={self.backend}, image={image_topic})')
 
+    def requires_homography(self):
+        return self.car_model is None and not self.input_is_bev
+
     def on_image(self, msg: Image):
         plan = LocalPlan()
         plan.header.stamp = msg.header.stamp
@@ -85,25 +104,34 @@ class LanePlannerNode(Node):
         plan.free_distance = -1.0
         plan.speed_limit = float(self.speed_limit)
 
-        if not self.input_is_bev and not lane_core.homography_valid(self.p.homography):
+        if self.requires_homography() and not lane_core.homography_valid(self.p.homography):
             plan.confidence = 0.0
             self.pub.publish(plan)
             return
 
-        img = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
-        bev = img if self.input_is_bev else lane_core.warp_to_bev(img, self.p)
-        if self.input_is_bev and bev.shape[:2] != (self.p.bev_height, self.p.bev_width):
-            bev = cv2.resize(bev, (self.p.bev_width, self.p.bev_height))
+        from lane_planner.car_model_backend import to_bgr
+        try:
+            img = to_bgr(msg, self.bridge)
+            if self.car_model is not None:
+                bev = self.car_model.bev(img)
+            else:
+                bev = img if self.input_is_bev else lane_core.warp_to_bev(img, self.p)
+                if self.input_is_bev and bev.shape[:2] != (self.p.bev_height, self.p.bev_width):
+                    bev = cv2.resize(bev, (self.p.bev_width, self.p.bev_height))
 
-        if self.backend == 'onnx':
-            conf = lane_core.lane_visibility(bev, self.p)
-            try:
-                pts, conf = lane_core.waypoint_plan(self.model.predict(bev), conf)
-            except ValueError as exc:
-                self.get_logger().error(str(exc))
-                pts, conf = [], 0.0
-        else:
-            pts, conf = lane_core.classic_plan(bev, self.p)
+            if self.backend == 'onnx':
+                conf = lane_core.lane_visibility(bev, self.p)
+                model = self.car_model if self.car_model is not None else self.model
+                pts, conf = lane_core.waypoint_plan(model.predict(bev), conf)
+            else:
+                pts, conf = lane_core.classic_plan(bev, self.p)
+        except Exception as exc:
+            self.get_logger().error(
+                f'Image/inference failed: {type(exc).__name__}: {exc}', throttle_duration_sec=5.0)
+            plan.confidence = 0.0
+            plan.speed_limit = 0.0
+            self.pub.publish(plan)
+            return
 
         for x, y in pts:
             # Keep debug points in their original frame; offset only published ONNX points.

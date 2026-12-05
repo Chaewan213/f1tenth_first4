@@ -1,0 +1,15 @@
+# Stationary lane_planner-only validation. Do not launch the full driving stack.
+lane_planner:
+  ros__parameters:
+    backend: onnx
+    model_dir: /home/hyu/c2_onnx_check_20261205/car_model
+    model_device: cpu
+    model_x_offset_m: 0.0
+    image_topic: /c2_check/image_raw
+    input_is_bev: false
+    speed_limit: 0.0
+    publish_debug_image: true
+    hsv_low: [18, 50, 60]  # Bag inspection on 2026-12-05; revalidate on the actual track.
+    hsv_high: [36, 255, 255]
+    lane_width_m: 0.8
+    window_margin: 20

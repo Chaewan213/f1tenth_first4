@@ -1,0 +1,6 @@
+# Optional CPU ONNX environment for the tested Jetson Python 3.10 deployment.
+# Install in a venv with --system-site-packages to reuse ROS/OpenCV.
+# TensorRT Python bindings and libcudart come from the matching Jetson packages.
+numpy<2
+onnxruntime==1.20.1
+PyYAML>=5.4,<7

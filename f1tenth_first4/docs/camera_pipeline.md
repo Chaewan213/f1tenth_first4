@@ -1,8 +1,14 @@
 # 카메라 파이프라인: 캘리브레이션 → 데이터 → Colab 학습 → 배포
 
 수업 실습(자동차공학실험 IRCV 자료, Part 05)의 흐름을 우리 스택에 맞춘 절차입니다.
-수업 방식은 "BEV 이미지 → CNN → waypoint(wp_x, wp_y) 1개 → Pure Pursuit" 이고,
-우리 스택에서는 lane_planner `backend: onnx` 가 이 역할을 합니다.
+수업의 기본 모델은 "BEV 이미지 → CNN → waypoint(wp_x, wp_y) 1개 → Pure Pursuit"이며,
+`lane_planner`의 `backend: onnx`가 모델 출력을 LocalPlan으로 연결합니다.
+
+**12/5 업데이트:** C-1의 `car_model` 묶음은 [C-2 배포·검증 안내](c2_car_model_20261205.md)를 따르세요.
+이 경로는 `model_dir`로 4개 파일을 읽고 학습과 같은 BGR/BEV 전처리를 사용합니다.
+현재 전달 모델은 1점, 연결 코드는 `(1, 2N)` 출력과 TensorRT 엔진을 지원합니다.
+아래 Classic homography와 기존 `model_path` 설정을 이 번들에 혼용하지 마세요.
+번들의 출력은 이미 후륜축 기준이므로 추가 x 오프셋은 0.0입니다.
 
 ## 0. 먼저 classic 백엔드로 완주 기반 만들기
 
@@ -41,8 +47,8 @@ ros2 run lane_planner calibrate_homography \
 
 시뮬레이션 BEV와 실차 BEV(카메라 → IPM)는 질감·조명·왜곡이 다릅니다. 실차 성능이 부족하면 실차 데이터를 추가합니다.
 
-1. 차선 구간을 천천히 수동 주행하며 rosbag을 기록합니다: `ros2 bag record /camera/image_raw /odom`
-2. 각 프레임을 BEV로 바꿔 PNG로 저장합니다 (lane_core.warp_to_bev 사용).
+1. 차선 구간을 천천히 수동 주행하며 실제 카메라 토픽을 기록합니다: `ros2 bag record /flir_camera/image_raw /odom`
+2. 각 프레임을 학습과 동일한 BEV로 바꿔 PNG로 저장합니다. `car_model` 경로에서는 번들의 왜곡 보정과 `H_i2g.npy`를 사용하며, Classic의 `lane_core.warp_to_bev`와는 별도입니다.
 3. 라벨 만들기 (둘 중 하나):
    - classic 백엔드의 중심선에서 lookahead 거리 지점을 자동 라벨로 쓰고, 틀린 프레임만 사람이 고칩니다.
    - 또는 중심선 위 점을 직접 클릭해 라벨링합니다.
@@ -50,6 +56,9 @@ ros2 run lane_planner calibrate_homography \
 5. 시뮬 사전학습 모델에서 이어서 학습합니다(fine-tuning). 밝기·색 변화 augmentation을 켭니다.
 
 ## 4. 배포 (Jetson)
+
+현재 `car_model` 묶음과 TensorRT 실행은 [C-2 배포·검증 안내](c2_car_model_20261205.md)의 분리된 점검 절차를 사용합니다.
+아래는 기존 `model_path` 경로의 일반적인 절차이며, 새 번들의 전처리 설정과 다릅니다.
 
 1. PyTorch → ONNX 내보내기 (수업 `export_resnet18_onnx.py`와 같은 방식, dummy input 크기 = 학습 입력 크기).
 2. Jetson에 .onnx 복사 후 `race_params.yaml` 설정:

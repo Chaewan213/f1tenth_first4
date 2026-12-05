@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venvs/
+build/
+install/
+log/
+car_model/
+*.onnx
+*.engine
+*.plan
+*.db3
+*.mcap
