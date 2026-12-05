@@ -26,6 +26,29 @@ gap_planner:
     path_max_len: 2.0
     path_min_len: 0.5
     heading_filter_alpha: 0.7    # 1.0 = 필터 없음(기반 코드와 동일)
+    # --- 튜닝 옵션 (2026-12-02 추가) ---
+    # 주행 중 변경: ros2 param set /gap_planner <이름> <값>  (실수는 반드시 1.0처럼 소수점)
+    # 기존 동작으로 되돌리기: use_disparity_extender: false, continuity_weight: 0.0, center_tiebreak: false
+    use_disparity_extender: true # 박스 모서리·파이프 이음새·안쪽 벽 모서리를 스치지 않게 함
+    disparity_threshold: 0.3     # [m] 인접 빔 거리 차가 이보다 크면 모서리로 봄
+    extender_half_width: 0.25    # [m] 차폭/2(0.15, 확인필요) + 여유 0.10. 가장 좁은 통로 폭의 절반을 넘기지 말 것
+    continuity_weight: 1.0       # [m/rad] 좌우 통로를 번갈아 고르는 흔들림 방지. 0.0 = 끔, 2.0 이상은 반응이 둔해짐
+    center_tiebreak: true        # 평탄한 최원점 구간의 가운데를 고름 (max_range를 줄일 때 필요)
+    tie_tolerance: 0.05          # [m]
+    laser_x_offset: 0.255        # 실측(2026-12-05): 후륜축 중심 -> 라이다 중심 25.5 cm (스캔 면 높이 17.34 cm)
+    publish_debug_scan: false    # true면 /gap_planner/debug_scan 발행 (RViz에서 플래너가 본 거리 확인)
+    # --- 하이브리드 (2026-12-05 추가): 기본 주행은 Wall Following, 통로 안에 장애물이 보이면 Gap Following ---
+    # 끄기(FTG만): ros2 param set /gap_planner use_wall_follow false  (다시 켜기 true). 로그에 mode -> [WF]/[FTG]
+    use_wall_follow: true
+    corridor_half_width: 0.6     # 확인필요: 파이프 통로 폭/2 [m]. 한쪽 벽만 보일 때 목표 거리
+    wall_max_dist: 1.5           # [m] 옆 빔이 이보다 멀면 벽 없음 (통로 폭/2 + 0.5 정도)
+    wall_beam_angle_deg: 45.0    # 강의 Wall Following의 두 빔 사이 각 θ
+    wall_beam_window_deg: 4.0    # 빔 주변 ±창의 하위 20% 거리 사용 (이음새 틈 무시)
+    wf_blend_dist: 1.0           # [m] 중앙으로 복귀하는 거리. 작을수록 급하게 복귀
+    obs_check_dist: 1.2          # [m] 이 거리 안 통로 안쪽에 물체가 있으면 FTG로 전환
+    obs_wall_margin: 0.15        # [m] 벽에서 이만큼 안쪽부터 물체로 봄
+    obs_min_points: 5            # 물체로 판단할 최소 빔 수
+    ftg_hold_time: 0.5           # [s] 물체가 사라진 뒤 FTG 유지 시간
 
 lane_planner:
   ros__parameters:
@@ -110,6 +133,7 @@ safety_filter:
     vehicle_half_width: 0.15     # 확인필요: 차폭의 절반 [m]
     lateral_margin: 0.05
     max_check_range: 5.0
+    laser_to_front: 0.0          # 확인필요: 라이다 중심 -> 앞범퍼 끝 전방 거리 [m]. 넣으면 범퍼 기준 TTC
     release_time: 0.5
     max_speed: 3.0
     max_steering_angle: 0.4189   # tracker와 같은 값

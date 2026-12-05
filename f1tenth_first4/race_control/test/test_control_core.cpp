@@ -1,5 +1,6 @@
 // ROS 없이 g++만으로 빌드되는 tracker/safety/mode 코어 단위 테스트
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <vector>
 
@@ -56,6 +57,15 @@ int main()
     CHECK(std::isinf(min_ttc_straight(side, -M_PI / 2, inc, 2.0, 0.2, 5.0)));
     // 정지 상태면 TTC 무한
     CHECK(std::isinf(min_ttc_straight(r, -M_PI / 2, inc, 0.0, 0.2, 5.0)));
+    // 앞범퍼 오프셋: 정면 1.0 m 물체, 2 m/s, 범퍼가 라이다보다 0.2 m 앞 -> TTC = 0.8/2 = 0.4 s
+    {
+      std::vector<double> f(181, std::numeric_limits<double>::infinity());
+      f[90] = 1.0;  // -90deg + 90*1deg = 0deg (정면)
+      const double d1 = M_PI / 180.0;
+      CHECK(std::abs(min_ttc_straight(f, -M_PI / 2, d1, 2.0, 0.2, 5.0) - 0.5) < 1e-9);
+      CHECK(std::abs(min_ttc_straight(f, -M_PI / 2, d1, 2.0, 0.2, 5.0, 0.2) - 0.4) < 1e-9);
+      CHECK(min_ttc_straight(f, -M_PI / 2, d1, 2.0, 0.2, 5.0, 1.1) == 0.0);  // 범퍼보다 안쪽
+    }
     // 명령 검사
     CHECK(!sanitize_command(NAN, 1.0, 0.4, 3.0).ok);
     auto c = sanitize_command(1.0, 9.0, 0.4, 3.0);

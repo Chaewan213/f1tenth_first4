@@ -13,9 +13,11 @@ namespace race_control
 // 전방 차폭 통로(직진 가정) 안의 빔만으로 최소 TTC 계산.
 // TTC_i = r_i / (v cos θ_i), v cos θ_i <= 0 인 빔은 접근하지 않으므로 제외.
 // v1: 직진 통로. v2 계획: 현재 조향의 예측 원호를 따라 검사 (docs 참고).
+// front_offset: 라이다 중심 -> 앞범퍼 끝 전방 거리 [m]. 라이다 기준 거리에서 빼서 범퍼 기준 TTC를 낸다.
+// 0이면 기존과 같다. 물체가 라이다와 범퍼 사이에 있으면 TTC = 0.
 inline double min_ttc_straight(
   const std::vector<double> & ranges, double angle_min, double angle_inc,
-  double v, double half_width, double max_check_range)
+  double v, double half_width, double max_check_range, double front_offset = 0.0)
 {
   double best = std::numeric_limits<double>::infinity();
   if (v <= 1e-3 || angle_inc <= 0.0) {return best;}
@@ -28,7 +30,9 @@ inline double min_ttc_straight(
     if (x <= 0.0 || std::abs(y) > half_width) {continue;}
     const double closing = v * std::cos(th);
     if (closing <= 1e-6) {continue;}
-    best = std::min(best, r / closing);
+    const double xe = x - front_offset;
+    if (xe <= 0.0) {return 0.0;}
+    best = std::min(best, (xe / std::cos(th)) / closing);
   }
   return best;
 }

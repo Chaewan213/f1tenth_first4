@@ -29,6 +29,7 @@ public:
     half_width_ = declare_parameter<double>("vehicle_half_width", 0.15);
     lateral_margin_ = declare_parameter<double>("lateral_margin", 0.05);
     max_check_range_ = declare_parameter<double>("max_check_range", 5.0);
+    front_offset_ = declare_parameter<double>("laser_to_front", 0.0);  // 라이다 중심 -> 앞범퍼 [m]
     const double release = declare_parameter<double>("release_time", 0.5);
     max_speed_ = declare_parameter<double>("max_speed", 3.0);
     max_steer_ = declare_parameter<double>("max_steering_angle", 0.4189);
@@ -63,7 +64,7 @@ private:
     std::vector<double> r(msg->ranges.begin(), msg->ranges.end());
     const double ttc = race_control::min_ttc_straight(
       r, msg->angle_min, msg->angle_increment, v_, half_width_ + lateral_margin_,
-      max_check_range_);
+      max_check_range_, front_offset_);
     latch_.update(ttc < ttc_threshold_, scan_rx_);
   }
 
@@ -120,6 +121,7 @@ private:
 
   bool enable_aeb_{};
   double ttc_threshold_{}, half_width_{}, lateral_margin_{}, max_check_range_{};
+  double front_offset_{0.0};
   double max_speed_{}, max_steer_{}, drive_timeout_{}, scan_timeout_{}, odom_timeout_{};
   race_control::AebLatch latch_;
   double v_{0.0}, drive_rx_{0.0}, scan_rx_{0.0}, odom_rx_{0.0}, last_steer_{0.0};
