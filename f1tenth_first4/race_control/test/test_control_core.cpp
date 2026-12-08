@@ -113,6 +113,53 @@ int main()
     CHECK(fs.mode() == Mode::GAP);
   }
 
+  // ---------- 실시간 파라미터 검사 (devkit 튜너용) ----------
+  {
+    ModeParams mp;
+    CHECK(validate_mode_params(mp).empty());
+    mp.lane_conf_low = 0.7;  // high(0.6)보다 큼
+    CHECK(!validate_mode_params(mp).empty());
+    mp.lane_conf_low = 0.3; mp.confirm_frames = 0;
+    CHECK(!validate_mode_params(mp).empty());
+    mp.confirm_frames = 3; mp.gap_conf_high = 1.5;
+    CHECK(!validate_mode_params(mp).empty());
+    // set_params: 현재 모드 유지, 새 confirm_frames 적용
+    ModeParams a; a.confirm_frames = 1;
+    ModeStateMachine sm(a);
+    bool tr = false;
+    sm.step(ModeInputs{true, true, 0.9, 0.0}, tr);
+    CHECK(sm.mode() == Mode::LANE);
+    ModeParams b = a; b.confirm_frames = 3;
+    sm.set_params(b);
+    CHECK(sm.mode() == Mode::LANE && sm.params().confirm_frames == 3);
+    sm.step(ModeInputs{true, true, 0.1, 1.0}, tr);
+    sm.step(ModeInputs{true, true, 0.1, 1.0}, tr);
+    CHECK(sm.mode() == Mode::LANE);  // 3틱 필요
+    sm.step(ModeInputs{true, true, 0.1, 1.0}, tr);
+    CHECK(sm.mode() == Mode::GAP);
+    // 같은 관측(새 메시지 없음)은 확인 횟수로 세지 않는다 (Jetson PlanReceipt 규칙)
+    ModeInputs same{true, true, 0.9, 0.0};
+    same.lane_new = same.gap_new = false;
+    for (int i = 0; i < 10; ++i) {sm.step(same, tr);}
+    CHECK(sm.mode() == Mode::GAP);
+    for (int i = 0; i < 3; ++i) {sm.step(ModeInputs{true, true, 0.9, 0.0}, tr);}
+    CHECK(sm.mode() == Mode::LANE);
+
+    ModeGains g{0.3, 0.6, 2.0, 0.6, 2.0};
+    CHECK(validate_gains(g).empty());
+    ModeGains bad = g; bad.lookahead_min = 2.5;
+    CHECK(!validate_gains(bad).empty());
+    bad = g; bad.lookahead_min = 0.0;
+    CHECK(!validate_gains(bad).empty());
+    bad = g; bad.v_max = -1.0;
+    CHECK(!validate_gains(bad).empty());
+
+    AebLatch l(0.5);
+    l.update(true, 0.0);
+    l.set_release_time(0.1);
+    CHECK(!l.update(false, 0.2));
+  }
+
   std::printf(failures ? "control_core: %d FAIL\n" : "control_core: all passed\n", failures);
   return failures ? 1 : 0;
 }

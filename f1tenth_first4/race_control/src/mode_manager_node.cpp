@@ -12,6 +12,7 @@
 #include "race_control/mode_core.hpp"
 #include "race_control/plan_receipt.hpp"
 #include "race_msgs/msg/local_plan.hpp"
+#include "rcl_interfaces/msg/set_parameters_result.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
 
@@ -71,9 +72,68 @@ public:
     timer_ = create_wall_timer(
       std::chrono::milliseconds(static_cast<int>(1000.0 / rate)),
       std::bind(&ModeManagerNode::tick, this));
+    param_cb_ = add_on_set_parameters_callback(
+      std::bind(&ModeManagerNode::on_params, this, std::placeholders::_1));
   }
 
 private:
+  // 실행 중 파라미터 변경 (rate_hz, initial_mode 는 재시작 필요).
+  // force_mode 도 바로 바뀐다: AUTO | LANE | GAP. 바뀌어도 현재 모드는 유지하고 다음 틱부터 새 규칙으로 판단한다.
+  rcl_interfaces::msg::SetParametersResult on_params(const std::vector<rclcpp::Parameter> & params)
+  {
+    rcl_interfaces::msg::SetParametersResult res;
+    res.successful = true;
+    race_control::ModeParams p = sm_.params();
+    double plan_timeout = plan_timeout_, hold = transition_hold_, tspeed = transition_speed_;
+    for (const auto & q : params) {
+      const std::string & n = q.get_name();
+      if (n == "rate_hz" || n == "initial_mode") {
+        res.successful = false;
+        res.reason = n + " 은(는) 노드 재시작이 필요합니다";
+        return res;
+      }
+      if (n == "lane_conf_high") {p.lane_conf_high = q.as_double();}
+      else if (n == "lane_conf_low") {p.lane_conf_low = q.as_double();}
+      else if (n == "gap_conf_high") {p.gap_conf_high = q.as_double();}
+      else if (n == "gap_conf_low") {p.gap_conf_low = q.as_double();}
+      else if (n == "confirm_frames") {p.confirm_frames = static_cast<int>(q.as_int());}
+      else if (n == "plan_timeout") {plan_timeout = q.as_double();}
+      else if (n == "transition_hold_time") {hold = q.as_double();}
+      else if (n == "transition_speed_limit") {tspeed = q.as_double();}
+      else if (n == "force_mode") {
+        const std::string f = q.as_string();
+        if (f.empty() || f == "AUTO") {
+          p.force_enabled = false;
+        } else {
+          bool ok = true;
+          const Mode m = race_control::parse_mode(f, ok);
+          if (!ok || m == Mode::SAFE) {
+            res.successful = false;
+            res.reason = "force_mode 는 AUTO, LANE, GAP 중 하나";
+            return res;
+          }
+          p.force_mode = m;
+          p.force_enabled = true;
+        }
+      }
+    }
+    std::string err = race_control::validate_mode_params(p);
+    if (err.empty() && (plan_timeout <= 0.0 || hold < 0.0 || tspeed < 0.0)) {
+      err = "plan_timeout > 0, transition_hold_time >= 0, transition_speed_limit >= 0";
+    }
+    if (!err.empty()) {
+      res.successful = false;
+      res.reason = err;
+      return res;
+    }
+    sm_.set_params(p);
+    plan_timeout_ = plan_timeout; transition_hold_ = hold; transition_speed_ = tspeed;
+    for (const auto & q : params) {
+      RCLCPP_INFO(get_logger(), "param updated: %s = %s", q.get_name().c_str(), q.value_to_string().c_str());
+    }
+    return res;
+  }
+
   double now_s()
   {
     return std::chrono::duration<double>(
@@ -148,6 +208,7 @@ private:
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_mode_;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr pub_path_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_;
 };
 
 int main(int argc, char ** argv)

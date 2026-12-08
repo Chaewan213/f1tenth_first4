@@ -1,6 +1,7 @@
 // safety_filter_node.cpp
 // /drive_raw -> [유효성 검사, AEB, 워치독] -> /drive
 // 평소에는 명령을 그대로 통과시킨다. 회피 조향·속도 계획은 하지 않는다.
+// 실시간 튜닝: scan_topic, odom_topic 을 뺀 파라미터는 `ros2 param set /safety_filter <이름> <값>`으로 바로 반영된다.
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -11,6 +12,7 @@
 #include "ackermann_msgs/msg/ackermann_drive_stamped.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 #include "race_control/safety_core.hpp"
+#include "rcl_interfaces/msg/set_parameters_result.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include "std_msgs/msg/string.hpp"
@@ -31,6 +33,7 @@ public:
     max_check_range_ = declare_parameter<double>("max_check_range", 5.0);
     front_offset_ = declare_parameter<double>("laser_to_front", 0.0);  // 라이다 중심 -> 앞범퍼 [m]
     const double release = declare_parameter<double>("release_time", 0.5);
+    release_time_ = release;
     max_speed_ = declare_parameter<double>("max_speed", 3.0);
     max_steer_ = declare_parameter<double>("max_steering_angle", 0.4189);
     drive_timeout_ = declare_parameter<double>("drive_timeout", 0.2);
@@ -54,9 +57,60 @@ public:
     pub_status_ = create_publisher<std_msgs::msg::String>("/safety/status", 10);
     timer_ = create_wall_timer(
       std::chrono::milliseconds(20), std::bind(&SafetyFilterNode::watchdog, this));
+    param_cb_ = add_on_set_parameters_callback(
+      std::bind(&SafetyFilterNode::on_params, this, std::placeholders::_1));
   }
 
 private:
+  // 실행 중 파라미터 변경: 모두 검사를 통과할 때만 반영
+  rcl_interfaces::msg::SetParametersResult on_params(const std::vector<rclcpp::Parameter> & params)
+  {
+    rcl_interfaces::msg::SetParametersResult res;
+    res.successful = true;
+    bool enable_aeb = enable_aeb_;
+    double ttc = ttc_threshold_, half_width = half_width_, margin = lateral_margin_;
+    double check_range = max_check_range_, front = front_offset_, release = release_time_;
+    double max_speed = max_speed_, max_steer = max_steer_;
+    double t_drive = drive_timeout_, t_scan = scan_timeout_, t_odom = odom_timeout_;
+    for (const auto & q : params) {
+      const std::string & n = q.get_name();
+      if (n == "scan_topic" || n == "odom_topic") {
+        res.successful = false;
+        res.reason = n + " 은(는) 노드 재시작이 필요합니다";
+        return res;
+      }
+      if (n == "enable_aeb") {enable_aeb = q.as_bool();}
+      else if (n == "ttc_threshold") {ttc = q.as_double();}
+      else if (n == "vehicle_half_width") {half_width = q.as_double();}
+      else if (n == "lateral_margin") {margin = q.as_double();}
+      else if (n == "max_check_range") {check_range = q.as_double();}
+      else if (n == "laser_to_front") {front = q.as_double();}
+      else if (n == "release_time") {release = q.as_double();}
+      else if (n == "max_speed") {max_speed = q.as_double();}
+      else if (n == "max_steering_angle") {max_steer = q.as_double();}
+      else if (n == "drive_timeout") {t_drive = q.as_double();}
+      else if (n == "scan_timeout") {t_scan = q.as_double();}
+      else if (n == "odom_timeout") {t_odom = q.as_double();}
+    }
+    if (ttc < 0.0 || half_width <= 0.0 || margin < 0.0 || check_range <= 0.0 || front < 0.0 ||
+      release < 0.0 || max_speed < 0.0 || max_steer <= 0.0 || t_drive <= 0.0 || t_scan <= 0.0 ||
+      t_odom <= 0.0)
+    {
+      res.successful = false;
+      res.reason = "safety_filter 파라미터 범위 오류 (음수 또는 0)";
+      return res;
+    }
+    enable_aeb_ = enable_aeb; ttc_threshold_ = ttc; half_width_ = half_width; lateral_margin_ = margin;
+    max_check_range_ = check_range; front_offset_ = front; release_time_ = release;
+    latch_.set_release_time(release);
+    max_speed_ = max_speed; max_steer_ = max_steer;
+    drive_timeout_ = t_drive; scan_timeout_ = t_scan; odom_timeout_ = t_odom;
+    for (const auto & q : params) {
+      RCLCPP_WARN(get_logger(), "param updated: %s = %s", q.get_name().c_str(), q.value_to_string().c_str());
+    }
+    return res;
+  }
+
   void on_scan(const LaserScan::SharedPtr msg)
   {
     scan_rx_ = now().seconds();
@@ -121,7 +175,7 @@ private:
 
   bool enable_aeb_{};
   double ttc_threshold_{}, half_width_{}, lateral_margin_{}, max_check_range_{};
-  double front_offset_{0.0};
+  double front_offset_{0.0}, release_time_{0.5};
   double max_speed_{}, max_steer_{}, drive_timeout_{}, scan_timeout_{}, odom_timeout_{};
   race_control::AebLatch latch_;
   double v_{0.0}, drive_rx_{0.0}, scan_rx_{0.0}, odom_rx_{0.0}, last_steer_{0.0};
@@ -132,6 +186,7 @@ private:
   rclcpp::Publisher<AckermannDriveStamped>::SharedPtr pub_drive_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_status_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_;
 };
 
 int main(int argc, char ** argv)

@@ -94,6 +94,10 @@ public:
     return mode_;
   }
 
+  // 실행 중 파라미터 변경: 현재 모드와 전환 횟수는 유지하고, 진행 중이던 전환 확인은 처음부터 다시 센다
+  void set_params(const ModeParams & p) {p_ = p; reset_pending();}
+  const ModeParams & params() const {return p_;}
+
   Mode mode() const {return mode_;}
   int lane_to_gap_count() const {return lane_to_gap_;}
   int gap_to_lane_count() const {return gap_to_lane_;}
@@ -131,6 +135,21 @@ private:
   int lane_to_gap_{0};
   int gap_to_lane_{0};
 };
+
+// 파라미터 조합 검사. 문제가 없으면 빈 문자열, 있으면 이유
+inline std::string validate_mode_params(const ModeParams & p)
+{
+  auto in01 = [](double v) {return v >= 0.0 && v <= 1.0;};
+  if (!in01(p.lane_conf_low) || !in01(p.lane_conf_high) || !in01(p.gap_conf_low) ||
+    !in01(p.gap_conf_high))
+  {
+    return "confidence 임계값은 0~1 범위여야 합니다";
+  }
+  if (p.lane_conf_low > p.lane_conf_high) {return "lane_conf_low <= lane_conf_high 이어야 합니다";}
+  if (p.gap_conf_low > p.gap_conf_high) {return "gap_conf_low <= gap_conf_high 이어야 합니다";}
+  if (p.confirm_frames < 1) {return "confirm_frames 는 1 이상이어야 합니다";}
+  return "";
+}
 
 inline Mode parse_mode(const std::string & s, bool & ok)
 {

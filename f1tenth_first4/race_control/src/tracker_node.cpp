@@ -1,6 +1,8 @@
 // tracker_node.cpp
 // /plan/active + /odom + /mode -> Pure Pursuit 조향 + 속도 계획 -> /drive_raw
 // 모드별 파라미터 세트(lane.*, gap.*)를 /mode에 따라 바꿔 쓴다. 제어기는 하나.
+// 실시간 튜닝: rate_hz, odom_topic, algorithm 을 뺀 파라미터는 `ros2 param set /tracker <이름> <값>`
+// (또는 tools/devkit 웹 튜너)으로 바꾸면 다음 주기부터 바로 반영된다. 잘못된 조합이면 거부된다.
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -12,16 +14,14 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "race_control/tracker_core.hpp"
 #include "race_msgs/msg/local_plan.hpp"
+#include "rcl_interfaces/msg/set_parameters_result.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
 
 using ackermann_msgs::msg::AckermannDriveStamped;
 using race_msgs::msg::LocalPlan;
 
-struct ModeGains
-{
-  double lookahead_k, lookahead_min, lookahead_max, lookahead_l0, v_max;
-};
+using race_control::ModeGains;
 
 class TrackerNode : public rclcpp::Node
 {
@@ -55,6 +55,8 @@ public:
       "/mode", 10, [this](std_msgs::msg::String::SharedPtr m) {mode_ = m->data;});
     pub_drive_ = create_publisher<AckermannDriveStamped>("/drive_raw", 10);
     pub_target_ = create_publisher<geometry_msgs::msg::PointStamped>("/tracker/target", 10);
+    param_cb_ = add_on_set_parameters_callback(
+      std::bind(&TrackerNode::on_params, this, std::placeholders::_1));
 
     timer_ = create_wall_timer(
       std::chrono::milliseconds(static_cast<int>(1000.0 * dt_)),
@@ -62,6 +64,66 @@ public:
   }
 
 private:
+  // 실행 중 파라미터 변경: 후보에 먼저 적용해 검사하고, 모두 통과할 때만 반영한다
+  rcl_interfaces::msg::SetParametersResult on_params(const std::vector<rclcpp::Parameter> & params)
+  {
+    rcl_interfaces::msg::SetParametersResult res;
+    res.successful = true;
+    ModeGains lane = lane_, gap = gap_;
+    double wheelbase = wheelbase_, max_steer = max_steer_, max_steer_rate = max_steer_rate_;
+    double a_lat = a_lat_max_, a_brake = a_brake_, max_accel = max_accel_;
+    double stop_margin = stop_margin_, plan_timeout = plan_timeout_;
+    for (const auto & q : params) {
+      const std::string & n = q.get_name();
+      if (n == "rate_hz" || n == "odom_topic" || n == "algorithm") {
+        res.successful = false;
+        res.reason = n + " 은(는) 노드 재시작이 필요합니다";
+        return res;
+      }
+      ModeGains * g = nullptr;
+      std::string key = n;
+      if (n.rfind("lane.", 0) == 0) {g = &lane; key = n.substr(5);}
+      else if (n.rfind("gap.", 0) == 0) {g = &gap; key = n.substr(4);}
+      if (g != nullptr) {
+        if (key == "lookahead_k") {g->lookahead_k = q.as_double();}
+        else if (key == "lookahead_l0") {g->lookahead_l0 = q.as_double();}
+        else if (key == "lookahead_min") {g->lookahead_min = q.as_double();}
+        else if (key == "lookahead_max") {g->lookahead_max = q.as_double();}
+        else if (key == "v_max") {g->v_max = q.as_double();}
+        continue;
+      }
+      if (n == "wheelbase") {wheelbase = q.as_double();}
+      else if (n == "max_steering_angle") {max_steer = q.as_double();}
+      else if (n == "max_steering_rate") {max_steer_rate = q.as_double();}
+      else if (n == "a_lat_max") {a_lat = q.as_double();}
+      else if (n == "a_brake") {a_brake = q.as_double();}
+      else if (n == "max_accel") {max_accel = q.as_double();}
+      else if (n == "stop_margin") {stop_margin = q.as_double();}
+      else if (n == "plan_timeout") {plan_timeout = q.as_double();}
+    }
+    std::string err = race_control::validate_gains(lane);
+    if (!err.empty()) {err = "lane." + err;}
+    if (err.empty()) {err = race_control::validate_gains(gap); if (!err.empty()) {err = "gap." + err;}}
+    if (err.empty() && (wheelbase <= 0.0 || max_steer <= 0.0 || max_steer_rate <= 0.0 ||
+      a_lat <= 0.0 || a_brake <= 0.0 || max_accel <= 0.0 || plan_timeout <= 0.0 || stop_margin < 0.0))
+    {
+      err = "wheelbase, 조향·가속 한계, plan_timeout 은 0 보다 커야 합니다";
+    }
+    if (!err.empty()) {
+      res.successful = false;
+      res.reason = err;
+      return res;
+    }
+    lane_ = lane; gap_ = gap;
+    wheelbase_ = wheelbase; max_steer_ = max_steer; max_steer_rate_ = max_steer_rate;
+    a_lat_max_ = a_lat; a_brake_ = a_brake; max_accel_ = max_accel;
+    stop_margin_ = stop_margin; plan_timeout_ = plan_timeout;
+    for (const auto & q : params) {
+      RCLCPP_INFO(get_logger(), "param updated: %s = %s", q.get_name().c_str(), q.value_to_string().c_str());
+    }
+    return res;
+  }
+
   ModeGains load_gains(
     const std::string & ns, double k, double l0, double lmin, double lmax, double vmax)
   {
@@ -134,6 +196,7 @@ private:
   rclcpp::Publisher<AckermannDriveStamped>::SharedPtr pub_drive_;
   rclcpp::Publisher<geometry_msgs::msg::PointStamped>::SharedPtr pub_target_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_;
 };
 
 int main(int argc, char ** argv)

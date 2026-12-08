@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
 #include <vector>
 
 namespace race_control
@@ -16,6 +17,22 @@ struct Point2
   double x;
   double y;
 };
+
+// 모드별(lane / gap) 추종 파라미터
+struct ModeGains
+{
+  double lookahead_k, lookahead_min, lookahead_max, lookahead_l0, v_max;
+};
+
+// 문제가 없으면 빈 문자열, 있으면 이유
+inline std::string validate_gains(const ModeGains & g)
+{
+  if (g.lookahead_k < 0.0 || g.lookahead_l0 < 0.0) {return "lookahead_k, lookahead_l0 는 0 이상";}
+  if (g.lookahead_min <= 0.0) {return "lookahead_min 은 0 보다 커야 합니다";}
+  if (g.lookahead_min > g.lookahead_max) {return "lookahead_min <= lookahead_max 이어야 합니다";}
+  if (g.v_max < 0.0) {return "v_max 는 0 이상";}
+  return "";
+}
 
 struct TrackResult
 {

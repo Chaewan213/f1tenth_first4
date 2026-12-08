@@ -75,6 +75,7 @@ public:
     return active_;
   }
   bool active() const {return active_;}
+  void set_release_time(double t) {release_time_ = t;}
 
 private:
   double release_time_;
