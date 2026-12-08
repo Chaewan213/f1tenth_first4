@@ -1,0 +1,32 @@
+{
+  "site_title": "F1TENTH devkit",
+  "host": "0.0.0.0",
+  "port": 8770,
+  "nodes": ["/gap_planner", "/lane_planner", "/mode_manager", "/tracker", "/safety_filter"],
+  "battery_topic": "/sensors/core",
+  "battery_cells": 3,
+  "runs_dir": "~/devkit_runs",
+  "repo_dir": "~/skeleton/src/f1tenth_first4",
+  "monitor_camera": false,
+  "camera_topic": "/flir_camera/image_raw",
+  "record_presets": {
+    "light": {
+      "label": "기본 (가벼움, 분당 수십 MB)",
+      "topics": ["/scan", "/odom", "/drive", "/drive_raw", "/plan/lane", "/plan/gap", "/plan/active",
+                 "/mode", "/safety/status", "/tracker/target", "/devkit/marker", "/rosout",
+                 "/gap_planner/debug_scan", "/gap_planner/debug", "/sensors/core"]
+    },
+    "lane_debug": {
+      "label": "기본 + 차선 디버그 영상 (분당 수백 MB)",
+      "topics": ["/scan", "/odom", "/drive", "/drive_raw", "/plan/lane", "/plan/gap", "/plan/active",
+                 "/mode", "/safety/status", "/tracker/target", "/devkit/marker", "/rosout",
+                 "/gap_planner/debug_scan", "/gap_planner/debug", "/sensors/core", "/lane/debug_bev"]
+    },
+    "full_camera": {
+      "label": "원본 카메라 포함 (분당 약 5 GB, 20초 안팎만)",
+      "topics": ["/scan", "/odom", "/drive", "/drive_raw", "/plan/lane", "/plan/gap", "/plan/active",
+                 "/mode", "/safety/status", "/tracker/target", "/devkit/marker", "/rosout",
+                 "/flir_camera/image_raw", "/flir_camera/camera_info", "/lane/debug_bev"]
+    }
+  }
+}

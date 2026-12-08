@@ -11,3 +11,8 @@ g++ -std=c++17 -Wall -Wextra -Wpedantic -Irace_control/include \
 "$OUT/test_gap_core"
 "$OUT/test_control_core"
 python3 -m pytest -q lane_planner/test
+if python3 -c "import rosbags, matplotlib, numpy" 2>/dev/null; then
+  python3 tools/devkit/selftest.py
+else
+  echo "devkit selftest: 건너뜀 (pip install rosbags numpy matplotlib 하면 실행)"
+fi

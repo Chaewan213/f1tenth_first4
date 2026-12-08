@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>F1TENTH devkit</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1 id="title">F1TENTH devkit</h1>
+    <div class="badges">
+      <span id="b-mode" class="badge">mode ?</span>
+      <span id="b-drive" class="badge">— </span>
+      <span id="b-safety" class="badge">safety ?</span>
+      <span id="b-rec" class="badge badge-muted">기록 안 함</span>
+      <span id="b-conn" class="badge badge-muted">연결 중…</span>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button data-tab="status" class="tab active">상태·점검</button>
+    <button data-tab="tune" class="tab">튜닝</button>
+    <button data-tab="runs" class="tab">기록</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ 상태·점검 ============ -->
+  <section id="tab-status" class="tabpage">
+    <div class="grid2">
+      <div class="card">
+        <h2>출발 전 점검 <span id="chk-sum" class="badge"></span></h2>
+        <ul id="checks" class="checks"></ul>
+      </div>
+      <div class="card">
+        <h2>실시간 값</h2>
+        <div id="live" class="kv"></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>랩 타이머</h2>
+        <div id="laps"></div>
+        <div class="row">
+          <button id="btn-lap" class="btn">수동 랩 (결승선 통과 시)</button>
+          <button id="btn-lap-reset" class="btn btn-ghost">랩 초기화</button>
+        </div>
+        <p class="muted small">자동 랩 = LANE→GAP 전환 시각 사이 간격. 첫 전환은 기준점이라 랩 수는 전환 수 −1.</p>
+      </div>
+      <div class="card">
+        <h2>최근 로그 <label class="small muted"><input type="checkbox" id="log-info"> INFO 도 보기</label></h2>
+        <div id="logs" class="logs"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 튜닝 ============ -->
+  <section id="tab-tune" class="tabpage hidden">
+    <div class="card sticky-actions">
+      <div class="row wrap">
+        <button id="btn-apply" class="btn btn-primary" disabled>바뀐 값 적용 (<span id="n-dirty">0</span>)</button>
+        <button id="btn-revert" class="btn btn-ghost" disabled>되돌리기</button>
+        <button id="btn-reload" class="btn btn-ghost">노드에서 다시 읽기</button>
+        <input id="filter" class="input" placeholder="검색 (예: speed, lookahead)">
+        <label class="small"><input type="checkbox" id="only-changed"> 페이지 연 뒤 바뀐 것만</label>
+      </div>
+      <div id="apply-msg" class="small"></div>
+    </div>
+    <div id="groups"></div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>프리셋</h2>
+        <div class="row wrap">
+          <input id="preset-name" class="input" placeholder="이름 (예: 1205_gap_fast)">
+          <input id="preset-note" class="input" placeholder="메모 (무엇을 바꿨나)">
+          <button id="btn-preset-save" class="btn">현재 값 저장</button>
+        </div>
+        <table class="tbl" id="presets"></table>
+      </div>
+      <div class="card">
+        <h2>YAML (race_params.yaml 에 붙여넣기용)</h2>
+        <p class="muted small">현재 노드 값 + 재시작 대기 값. 실험이 끝나면 좋은 값을 이 YAML 로 레포에 커밋하세요.</p>
+        <div class="row">
+          <button id="btn-yaml" class="btn">YAML 생성</button>
+          <button id="btn-yaml-copy" class="btn btn-ghost">복사</button>
+          <button id="btn-pending-clear" class="btn btn-ghost">재시작 대기 값 비우기</button>
+        </div>
+        <pre id="yaml" class="pre"></pre>
+      </div>
+    </div>
+    <div class="card">
+      <h2>변경 이력 (이번 서버 실행 동안)</h2>
+      <table class="tbl" id="history"></table>
+    </div>
+  </section>
+
+  <!-- ============ 기록 ============ -->
+  <section id="tab-runs" class="tabpage hidden">
+    <div class="grid2">
+      <div class="card">
+        <h2>주행 기록</h2>
+        <div class="row wrap">
+          <input id="rec-label" class="input" placeholder="라벨 (예: gap_v2_lap3)">
+          <select id="rec-preset" class="input"></select>
+        </div>
+        <textarea id="rec-notes" class="input" rows="2" placeholder="이번 시도의 목적·가설 (예: swath 0.20 → 박스 옆 통과 확인)"></textarea>
+        <div class="row">
+          <button id="btn-rec-start" class="btn btn-primary">기록 시작</button>
+          <button id="btn-rec-stop" class="btn btn-danger" disabled>기록 정지</button>
+          <span id="rec-status" class="small"></span>
+        </div>
+        <p class="muted small">시작 시 git 커밋·현재 파라미터 전체가 meta.json 에 함께 저장됩니다. bag 은 run 폴더 안 bag/ 에 녹화됩니다.</p>
+      </div>
+      <div class="card">
+        <h2>마커 (주행 중 "지금 이상함" 표시)</h2>
+        <div class="row wrap">
+          <button class="btn mk" data-tag="bad">❗ 이상 동작</button>
+          <button class="btn mk" data-tag="wobble">〰 흔들림</button>
+          <button class="btn mk" data-tag="crash">💥 충돌</button>
+          <button class="btn mk" data-tag="good">👍 좋음</button>
+          <button class="btn mk" data-tag="lap">🏁 랩</button>
+        </div>
+        <div class="row">
+          <input id="mk-text" class="input" placeholder="짧은 설명 (선택)">
+          <button class="btn mk" data-tag="note">메모 마커</button>
+        </div>
+        <div id="mk-msg" class="small muted"></div>
+        <p class="muted small">마커는 /devkit/marker 토픽으로도 발행되어 bag 에 같이 기록됩니다. 리포트가 마커 전후 장면을 따로 뽑아 줍니다.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>저장된 기록 <button id="btn-runs-reload" class="btn btn-ghost small">새로고침</button></h2>
+      <p class="muted small">"AI 리포트" = summary.md + 시계열 CSV + 이벤트 + 파라미터 + 장면 PNG 를 zip 으로 묶습니다. zip 을 그대로 AI 에게 첨부하세요.</p>
+      <div class="row"><button id="btn-compare" class="btn">선택한 run 비교 (2개 이상)</button>
+        <button id="btn-compare-copy" class="btn btn-ghost">비교 결과 복사</button></div>
+      <table class="tbl" id="runs"></table>
+      <pre id="compare" class="pre hidden"></pre>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>

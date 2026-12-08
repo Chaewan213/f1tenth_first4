@@ -49,6 +49,15 @@ ros2 launch race_bringup race.launch.py use_lane:=false force_mode:=GAP odom_top
 2. `ros2 topic echo /mode`: 계속 `SAFE`면 플래너 신뢰도 확인 (`ros2 topic echo /plan/gap --field confidence`)
 3. `/drive`는 나오는데 차가 안 움직이면 RB 데드맨, ackermann_mux 설정 확인
 
+## 튜닝·기록 웹 도구 (devkit)
+
+```bash
+bash tools/devkit/run_site.sh      # Jetson, 차 스택을 띄운 뒤 → 브라우저 http://<Jetson IP>:8770
+```
+
+파라미터 실시간 튜닝(반영 확인 포함), 출발 전 점검, 주행 기록(bag + 파라미터 + git), AI 리포트 zip, run 비교.
+사용법은 [tools/devkit/README.md](tools/devkit/README.md).
+
 ## 테스트 (ROS 없이)
 
 ```bash
@@ -67,4 +76,5 @@ bash tools/run_core_tests.sh
 - [docs/interfaces.md](docs/interfaces.md): 토픽·좌표계·단위 규약
 - [docs/TODO_VALUES.md](docs/TODO_VALUES.md): 확인필요 값 목록
 - [docs/camera_pipeline.md](docs/camera_pipeline.md): 카메라 캘리브레이션, Colab 학습, 모델 배포 절차
+- [tools/devkit/README.md](tools/devkit/README.md): 튜닝·점검·기록·AI 리포트 웹 도구
 - [CONTRIBUTING.md](CONTRIBUTING.md): 이름·브랜치·커밋·PR 규칙
