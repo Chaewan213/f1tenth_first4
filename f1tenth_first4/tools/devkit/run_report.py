@@ -215,7 +215,9 @@ def read_bag(bag_dir, notes, want_images=True):
                 pts = np.array([[q.x, q.y] for q in m.points], dtype=np.float32).reshape(-1, 2)
                 data[tp].append((t, {"conf": float(m.confidence), "n": len(m.points),
                                      "speed_limit": float(m.speed_limit), "free": float(m.free_distance),
-                                     "source": int(m.source), "pts": pts}))
+                                     "source": int(m.source), "pts": pts,
+                                     "stamp": (int(m.header.stamp.sec), int(m.header.stamp.nanosec)),
+                                     "frame": m.header.frame_id}))
             elif mt == "sensor_msgs/msg/LaserScan":
                 data[tp].append((t, {"a0": float(m.angle_min), "da": float(m.angle_increment),
                                      "r": np.asarray(m.ranges, dtype=np.float32)}))
@@ -567,70 +569,103 @@ def norm_msg(s):
 
 # ================================================================= mode_manager 재연 (mode_core.hpp 와 같은 로직)
 class ModeSM:
+    """race_control/mode_core.hpp (Jetson PlanReceipt 판) 의 Python 이식.
+
+    - 확인 횟수는 '서로 다른 새 관측' 단위로 센다 (LANE↔GAP 전환은 두 계획 모두 새 관측이 있어야 1회).
+    - 현재 모드의 입력이 끊기면(fresh 아님) 즉시 SAFE.
+    """
+
     def __init__(self, p, init="SAFE"):
         self.p = p
-        self.mode, self.counter = (init if init in ("LANE", "GAP", "SAFE") else "SAFE"), 0
+        self.mode = init if init in ("LANE", "GAP", "SAFE") else "SAFE"
+        self._reset()
 
-    def step(self, lane_fresh, gap_fresh, lc, gc):
+    def _reset(self):
+        self.pending, self.counter, self.lane_seen, self.gap_seen = "SAFE", 0, False, False
+
+    def _consider(self, cand, lane_new, gap_new, need_both):
+        if cand == "SAFE":
+            self._reset()
+            return
+        if cand != self.pending:
+            self._reset()
+            self.pending = cand
+        self.lane_seen = self.lane_seen or lane_new
+        self.gap_seen = self.gap_seen or gap_new
+        ev = (self.lane_seen and self.gap_seen) if need_both else \
+            (self.lane_seen if cand == "LANE" else self.gap_seen)
+        if not ev:
+            return
+        self.lane_seen = self.gap_seen = False
+        self.counter += 1
+        if self.counter >= max(1, int(self.p["confirm_frames"])):
+            self.mode = cand
+
+    def step(self, lane_fresh, gap_fresh, lc, gc, lane_new=True, gap_new=True):
         p = self.p
-        lane_ok = lane_fresh and lc >= p["lane_conf_high"]
+        lane_ok = lane_fresh and math.isfinite(lc) and p["lane_conf_high"] <= lc <= 1.0
         lane_bad = (not lane_fresh) or lc < p["lane_conf_low"]
-        gap_ok = gap_fresh and gc >= p["gap_conf_high"]
+        gap_ok = gap_fresh and math.isfinite(gc) and p["gap_conf_high"] <= gc <= 1.0
         gap_bad = (not gap_fresh) or gc < p["gap_conf_low"]
         before = self.mode
         fm = p.get("force_mode", "AUTO")
         if fm in ("LANE", "GAP"):
-            fresh = lane_fresh if fm == "LANE" else gap_fresh
-            self.mode = fm if fresh else "SAFE"
-        elif self.mode == "SAFE":
-            cand = "SAFE"
-            if lane_ok and gap_ok:
-                cand = "LANE"         # initial_mode 기본값
-            elif lane_ok:
-                cand = "LANE"
-            elif gap_ok:
-                cand = "GAP"
-            self.counter = self.counter + 1 if cand != "SAFE" else 0
-            if self.counter >= p["confirm_frames"]:
-                self.mode = cand
-        elif self.mode == "LANE":
-            if not lane_fresh and not gap_ok:
-                self.mode = "SAFE"
-            else:
-                self.counter = self.counter + 1 if (lane_bad and gap_ok) else 0
-                if self.counter >= p["confirm_frames"]:
-                    self.mode = "GAP"
+            self.mode = fm if (lane_fresh if fm == "LANE" else gap_fresh) else "SAFE"
         else:
-            if not gap_fresh and not lane_ok:
+            if (self.mode == "LANE" and not lane_fresh) or (self.mode == "GAP" and not gap_fresh):
                 self.mode = "SAFE"
+                self._reset()
+            if self.mode == "SAFE":
+                cand = "SAFE"
+                if lane_ok and gap_ok:
+                    cand = "LANE"          # initial_mode 기본값
+                elif lane_ok:
+                    cand = "LANE"
+                elif gap_ok:
+                    cand = "GAP"
+                self._consider(cand, lane_new, gap_new, False)
+            elif self.mode == "LANE":
+                self._consider("GAP" if (lane_bad and gap_ok) else "SAFE", lane_new, gap_new, True)
             else:
-                self.counter = self.counter + 1 if (gap_bad and lane_ok) else 0
-                if self.counter >= p["confirm_frames"]:
-                    self.mode = "LANE"
-        if self.mode != before:
-            self.counter = 0
+                self._consider("LANE" if (gap_bad and lane_ok) else "SAFE", lane_new, gap_new, True)
+        if self.mode != before and self.mode != "SAFE":
+            self._reset()
         return self.mode
 
 
+def plan_valid(v):
+    """mode_manager_node.cpp valid_plan(): 점 있음, frame base_link, confidence 0~1, 값 유한."""
+    return (v["n"] > 0 and v.get("frame", "base_link") == "base_link" and math.isfinite(v["conf"])
+            and 0.0 <= v["conf"] <= 1.0 and math.isfinite(v["speed_limit"]) and v["speed_limit"] >= 0.0
+            and math.isfinite(v["free"]))
+
+
 def replay_modes(data, params, t_end, init="SAFE"):
+    """bag 수신 시각으로 PlanReceipt 를 흉내: header stamp 가 같은 메시지는 새 관측이 아니고 수신 시각도 갱신하지 않음."""
     lane, gap = data.get(T_LANE, []), data.get(T_GAP, [])
     if not lane and not gap:
         return None
-    rx = sorted([(t, "lane", v["conf"]) for t, v in lane] + [(t, "gap", v["conf"]) for t, v in gap])
+    rx = sorted([(t, "lane", v) for t, v in lane] + [(t, "gap", v) for t, v in gap], key=lambda x: x[0])
     tick = 1.0 / params["rate_hz"]
     t = rx[0][0]
     out, j = [], 0
-    last = {"lane": None, "gap": None}
+    last = {"lane": None, "gap": None}      # (수신 시각, 메시지)
+    new = {"lane": False, "gap": False}
     sm = ModeSM(params, init)
     while t <= t_end:
         while j < len(rx) and rx[j][0] <= t:
-            last[rx[j][1]] = (rx[j][0], rx[j][2])
+            tt, k, v = rx[j]
+            prev = last[k]
+            if prev is None or v.get("stamp") is None or v.get("stamp") != prev[1].get("stamp"):
+                last[k] = (tt, v)
+                new[k] = True
             j += 1
-        lf = last["lane"] is not None and t - last["lane"][0] < params["plan_timeout"]
-        gf = last["gap"] is not None and t - last["gap"][0] < params["plan_timeout"]
-        lc = last["lane"][1] if last["lane"] else 0.0
-        gc = last["gap"][1] if last["gap"] else 0.0
-        out.append((t, sm.step(lf, gf, lc, gc)))
+        fresh = {k: (last[k] is not None and plan_valid(last[k][1]) and t - last[k][0] < params["plan_timeout"])
+                 for k in last}
+        lc = last["lane"][1]["conf"] if last["lane"] else 0.0
+        gc = last["gap"][1]["conf"] if last["gap"] else 0.0
+        out.append((t, sm.step(fresh["lane"], fresh["gap"], lc, gc, new["lane"], new["gap"])))
+        new = {"lane": False, "gap": False}
         t += tick
     return out
 
@@ -1177,7 +1212,7 @@ def build(args):
 def mode_replay_report(data, mp, assumed, actual_items, t0, t_end_rel, whatifs):
     t_end = t0 + t_end_rel
     L = ["# mode_manager 재연 · what-if\n",
-         "녹화된 /plan/lane · /plan/gap 의 수신 시각과 confidence 를 `mode_core.hpp` 와 같은 로직(Python 이식)에 다시 넣어 본 결과.",
+         "녹화된 /plan/lane · /plan/gap 의 수신 시각·header stamp·confidence 를 `mode_core.hpp` + `plan_receipt.hpp` 와 같은 로직(Python 이식)에 다시 넣어 본 결과.",
          "실제 /mode 와 '현재 파라미터 재연'이 거의 같으면 이식이 맞다는 뜻이고, 그 위에서 파라미터만 바꿔 본 것이 what-if 다.",
          "주의: 실행 중 파라미터를 바꿨다면 재연은 시작 시점 값만 쓴다. 차가 다르게 움직였을 효과(피드백)는 반영되지 않는다.\n"]
     if assumed:
