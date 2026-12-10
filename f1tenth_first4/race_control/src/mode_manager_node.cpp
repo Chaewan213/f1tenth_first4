@@ -2,6 +2,7 @@
 // /plan/lane, /plan/gap -> 상태머신 -> /plan/active, /mode, /plan/active_path(RViz)
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
@@ -9,6 +10,7 @@
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "race_control/mode_core.hpp"
+#include "race_control/plan_receipt.hpp"
 #include "race_msgs/msg/local_plan.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
@@ -51,9 +53,17 @@ public:
     sm_ = race_control::ModeStateMachine(p);
 
     sub_lane_ = create_subscription<LocalPlan>(
-      "/plan/lane", 10, [this](LocalPlan::SharedPtr m) {lane_ = m; lane_rx_ = now_s();});
+      "/plan/lane", 10, [this](LocalPlan::SharedPtr m) {
+        if (lane_receipt_.accept(m->header.stamp.sec, m->header.stamp.nanosec, now_s())) {
+          lane_ = m; lane_new_ = true;
+        }
+      });
     sub_gap_ = create_subscription<LocalPlan>(
-      "/plan/gap", 10, [this](LocalPlan::SharedPtr m) {gap_ = m; gap_rx_ = now_s();});
+      "/plan/gap", 10, [this](LocalPlan::SharedPtr m) {
+        if (gap_receipt_.accept(m->header.stamp.sec, m->header.stamp.nanosec, now_s())) {
+          gap_ = m; gap_new_ = true;
+        }
+      });
     pub_plan_ = create_publisher<LocalPlan>("/plan/active", 10);
     pub_mode_ = create_publisher<std_msgs::msg::String>("/mode", 10);
     pub_path_ = create_publisher<nav_msgs::msg::Path>("/plan/active_path", 10);
@@ -64,16 +74,34 @@ public:
   }
 
 private:
-  double now_s() {return now().seconds();}
+  double now_s()
+  {
+    return std::chrono::duration<double>(
+      std::chrono::steady_clock::now().time_since_epoch()).count();
+  }
+
+  bool valid_plan(const LocalPlan::SharedPtr & plan)
+  {
+    if (!plan || plan->points.empty() || plan->header.frame_id != "base_link" ||
+      !std::isfinite(plan->confidence) || plan->confidence < 0.0 || plan->confidence > 1.0 ||
+      !std::isfinite(plan->speed_limit) || plan->speed_limit < 0.0 ||
+      !std::isfinite(plan->free_distance)) {return false;}
+    return std::all_of(plan->points.begin(), plan->points.end(), [](const auto & pt) {
+      return std::isfinite(pt.x) && std::isfinite(pt.y) && std::isfinite(pt.z);
+    });
+  }
 
   void tick()
   {
     const double t = now_s();
     race_control::ModeInputs in;
-    in.lane_fresh = lane_ && (t - lane_rx_) < plan_timeout_;
-    in.gap_fresh = gap_ && (t - gap_rx_) < plan_timeout_;
+    in.lane_fresh = valid_plan(lane_) && lane_receipt_.fresh(t, plan_timeout_);
+    in.gap_fresh = valid_plan(gap_) && gap_receipt_.fresh(t, plan_timeout_);
     in.lane_conf = lane_ ? lane_->confidence : 0.0;
     in.gap_conf = gap_ ? gap_->confidence : 0.0;
+    in.lane_new = lane_new_;
+    in.gap_new = gap_new_;
+    lane_new_ = gap_new_ = false;
 
     bool transitioned = false;
     const Mode m = sm_.step(in, transitioned);
@@ -111,7 +139,9 @@ private:
 
   race_control::ModeStateMachine sm_;
   LocalPlan::SharedPtr lane_, gap_;
-  double lane_rx_{0.0}, gap_rx_{0.0}, last_transition_{-1e9};
+  race_control::PlanReceipt lane_receipt_, gap_receipt_;
+  bool lane_new_{false}, gap_new_{false};
+  double last_transition_{-1e9};
   double plan_timeout_{}, transition_hold_{}, transition_speed_{};
   rclcpp::Subscription<LocalPlan>::SharedPtr sub_lane_, sub_gap_;
   rclcpp::Publisher<LocalPlan>::SharedPtr pub_plan_;

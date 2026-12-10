@@ -53,8 +53,8 @@ lane_planner:
     homography: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     # 렌즈 왜곡 보정: 수업 ost.yaml의 camera_matrix(9개), distortion_coefficients(5개)를 그대로 옮김
     # 확인필요: 우리 카메라의 ost.yaml 값. 전부 0이면 보정 안 함
-    camera_matrix: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    dist_coeffs: [0.0, 0.0, 0.0, 0.0, 0.0]
+    camera_matrix: [1087.3512, 0.0, 942.15898, 0.0, 1083.88998, 582.81993, 0.0, 0.0, 1.0]
+    dist_coeffs: [-0.276281, 0.076914, 0.008494, 0.007257, 0.0]
     # --- backend: onnx 일 때만 사용 (수업 학습 코드와 일치시킬 것) ---
     model_path: ""               # 확인필요
     model_input_width: 224       # 확인필요

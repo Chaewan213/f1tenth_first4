@@ -1,0 +1,130 @@
+gap_planner:
+  ros__parameters:
+    scan_topic: /scan
+    field_of_view_deg: 180.0
+    max_range: 5.0
+    smoothing_window: 5
+    bubble_radius: 0.45
+    front_half_angle_deg: 5.0
+    straight_speed: 2.0
+    corner_speed: 1.0
+    sharp_corner_speed: 0.5
+    front_slowdown_distance: 1.0
+    front_stop_distance: 0.3
+    corner_angle_deg: 10.0
+    sharp_corner_angle_deg: 20.0
+    side_window_min_deg: 60.0
+    side_window_max_deg: 90.0
+    corridor_side_max: 0.7
+    path_step: 0.25
+    path_max_len: 2.0
+    path_min_len: 0.5
+    heading_filter_alpha: 0.7
+lane_planner:
+  ros__parameters:
+    backend: onnx
+    image_topic: /flir_camera/image_raw
+    input_is_bev: false
+    speed_limit: 0.6
+    publish_debug_image: true
+    bev_width: 400
+    bev_height: 400
+    m_per_px: 0.005
+    origin_u: 200.0
+    origin_v: 440.0
+    hsv_low:
+    - 18
+    - 50
+    - 60
+    hsv_high:
+    - 36
+    - 255
+    - 255
+    n_windows: 10
+    window_margin: 40
+    min_pixels: 30
+    lane_width_m: 0.6
+    path_step_m: 0.1
+    path_max_m: 1.5
+    path_min_m: 0.2
+    single_side_penalty: 0.7
+    homography:
+    - -0.22806412
+    - -0.68537219
+    - 431.65186
+    - 0.022730213
+    - -1.5323836
+    - 695.40213
+    - 4.9349256e-05
+    - -0.0034067905
+    - 1.0
+    model_x_offset_m: 0.0
+    model_path: /home/hyu/skeleton/models/lane_waypoints.onnx
+    model_input_width: 224
+    model_input_height: 224
+    model_mean:
+    - 0.485
+    - 0.456
+    - 0.406
+    model_std:
+    - 0.229
+    - 0.224
+    - 0.225
+    model_rgb: true
+    model_y_sign: 1.0
+    model_dir: /home/hyu/car_models/1208/car_model
+    model_device: tensorrt
+    model_engine_path: /home/hyu/car_models/1208/model_fp32.engine
+mode_manager:
+  ros__parameters:
+    rate_hz: 50.0
+    initial_mode: LANE
+    force_mode: AUTO
+    lane_conf_high: 0.6
+    lane_conf_low: 0.3
+    gap_conf_high: 0.75
+    gap_conf_low: 0.25
+    confirm_frames: 5
+    plan_timeout: 0.3
+    transition_hold_time: 0.5
+    transition_speed_limit: 0.8
+tracker:
+  ros__parameters:
+    algorithm: pure_pursuit
+    odom_topic: /odom
+    rate_hz: 50.0
+    wheelbase: 0.323
+    max_steering_angle: 0.4189
+    max_steering_rate: 3.0
+    a_lat_max: 3.0
+    a_brake: 3.0
+    max_accel: 2.0
+    stop_margin: 0.3
+    plan_timeout: 0.3
+    lane:
+      lookahead_k: 0.3
+      lookahead_l0: 0.6
+      lookahead_min: 0.6
+      lookahead_max: 2.0
+      v_max: 2.0
+    gap:
+      lookahead_k: 0.2
+      lookahead_l0: 0.4
+      lookahead_min: 0.4
+      lookahead_max: 1.5
+      v_max: 1.5
+safety_filter:
+  ros__parameters:
+    scan_topic: /scan
+    odom_topic: /odom
+    enable_aeb: true
+    ttc_threshold: 0.4
+    vehicle_half_width: 0.15
+    lateral_margin: 0.05
+    max_check_range: 5.0
+    release_time: 0.5
+    max_speed: 3.0
+    max_steering_angle: 0.4189
+    drive_timeout: 0.2
+    scan_timeout: 0.2
+    odom_timeout: 0.2

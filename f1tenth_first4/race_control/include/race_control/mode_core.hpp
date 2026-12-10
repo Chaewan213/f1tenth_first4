@@ -3,6 +3,8 @@
 // 3바퀴 반복을 위해 LANE <-> GAP 쌍방향 전이를 지원한다.
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace race_control
@@ -25,7 +27,7 @@ struct ModeParams
   double lane_conf_low = 0.3;    // 이 미만이면 차선 "나쁨"
   double gap_conf_high = 0.75;   // 이 이상이면 통로 "검출" (좌우 벽 모두 = 1.0)
   double gap_conf_low = 0.25;    // 이 미만이면 통로 "없음"
-  int confirm_frames = 5;        // 조건이 연속 N틱 유지돼야 전환
+  int confirm_frames = 5;        // 서로 다른 입력 관측 N회 확인 후 전환
   Mode initial_mode = Mode::LANE;
   Mode force_mode = Mode::SAFE;  // SAFE가 아니면 해당 모드로 고정 (시뮬·단독 테스트용)
   bool force_enabled = false;
@@ -37,6 +39,9 @@ struct ModeInputs
   bool gap_fresh = false;
   double lane_conf = 0.0;
   double gap_conf = 0.0;
+  // ROS 어댑터는 새 timestamp의 입력을 받았을 때만 true로 설정한다.
+  bool lane_new = true;
+  bool gap_new = true;
 };
 
 class ModeStateMachine
@@ -49,39 +54,43 @@ public:
   Mode step(const ModeInputs & in, bool & transitioned)
   {
     const Mode before = mode_;
-    const bool lane_ok = in.lane_fresh && in.lane_conf >= p_.lane_conf_high;
+    const bool lane_ok = in.lane_fresh && std::isfinite(in.lane_conf) &&
+      in.lane_conf >= p_.lane_conf_high && in.lane_conf <= 1.0;
     const bool lane_bad = !in.lane_fresh || in.lane_conf < p_.lane_conf_low;
-    const bool gap_ok = in.gap_fresh && in.gap_conf >= p_.gap_conf_high;
+    const bool gap_ok = in.gap_fresh && std::isfinite(in.gap_conf) &&
+      in.gap_conf >= p_.gap_conf_high && in.gap_conf <= 1.0;
     const bool gap_bad = !in.gap_fresh || in.gap_conf < p_.gap_conf_low;
 
     if (p_.force_enabled) {
       const bool fresh = (p_.force_mode == Mode::LANE) ? in.lane_fresh : in.gap_fresh;
       mode_ = fresh ? p_.force_mode : Mode::SAFE;
     } else {
+      // 선택된 입력이 만료되면 확인 대기 중에도 그 경로를 재발행하지 않는다.
+      if ((mode_ == Mode::LANE && !in.lane_fresh) ||
+        (mode_ == Mode::GAP && !in.gap_fresh))
+      {
+        mode_ = Mode::SAFE;
+        reset_pending();
+      }
       switch (mode_) {
         case Mode::SAFE: {
           Mode cand = Mode::SAFE;
           if (lane_ok && gap_ok) {cand = p_.initial_mode;}
           else if (lane_ok) {cand = Mode::LANE;}
           else if (gap_ok) {cand = Mode::GAP;}
-          counter_ = (cand != Mode::SAFE) ? counter_ + 1 : 0;
-          if (counter_ >= p_.confirm_frames) {mode_ = cand;}
+          consider(cand, in, false);
           break;
         }
         case Mode::LANE:
-          if (!in.lane_fresh && !gap_ok) {mode_ = Mode::SAFE; break;}
-          counter_ = (lane_bad && gap_ok) ? counter_ + 1 : 0;
-          if (counter_ >= p_.confirm_frames) {mode_ = Mode::GAP; ++lane_to_gap_;}
+          consider((lane_bad && gap_ok) ? Mode::GAP : Mode::SAFE, in, true);
           break;
         case Mode::GAP:
-          if (!in.gap_fresh && !lane_ok) {mode_ = Mode::SAFE; break;}
-          counter_ = (gap_bad && lane_ok) ? counter_ + 1 : 0;
-          if (counter_ >= p_.confirm_frames) {mode_ = Mode::LANE; ++gap_to_lane_;}
+          consider((gap_bad && lane_ok) ? Mode::LANE : Mode::SAFE, in, true);
           break;
       }
     }
     transitioned = (mode_ != before);
-    if (transitioned) {counter_ = 0;}
+    if (transitioned && mode_ != Mode::SAFE) {reset_pending();}
     return mode_;
   }
 
@@ -90,7 +99,33 @@ public:
   int gap_to_lane_count() const {return gap_to_lane_;}
 
 private:
+  void reset_pending()
+  {
+    pending_ = Mode::SAFE;
+    counter_ = 0;
+    lane_seen_ = gap_seen_ = false;
+  }
+
+  void consider(Mode candidate, const ModeInputs & in, bool need_both)
+  {
+    if (candidate == Mode::SAFE) {reset_pending(); return;}
+    if (candidate != pending_) {reset_pending(); pending_ = candidate;}
+    lane_seen_ = lane_seen_ || in.lane_new;
+    gap_seen_ = gap_seen_ || in.gap_new;
+    const bool new_evidence = need_both ? (lane_seen_ && gap_seen_) :
+      ((candidate == Mode::LANE) ? lane_seen_ : gap_seen_);
+    if (!new_evidence) {return;}
+    lane_seen_ = gap_seen_ = false;
+    if (++counter_ >= std::max(1, p_.confirm_frames)) {
+      if (mode_ == Mode::LANE && candidate == Mode::GAP) {++lane_to_gap_;}
+      if (mode_ == Mode::GAP && candidate == Mode::LANE) {++gap_to_lane_;}
+      mode_ = candidate;
+    }
+  }
+
   ModeParams p_;
+  Mode pending_{Mode::SAFE};
+  bool lane_seen_{false}, gap_seen_{false};
   Mode mode_{Mode::SAFE};
   int counter_{0};
   int lane_to_gap_{0};
