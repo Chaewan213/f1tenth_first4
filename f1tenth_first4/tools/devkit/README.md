@@ -37,7 +37,8 @@ sudo apt install fonts-nanum              # 그림의 한글이 네모로 나오
 
 ```bash
 # 먼저 차 스택을 띄운 상태에서 (bringup + 우리 launch), 새 터미널:
-cd ~/skeleton/src/f1tenth_first4/tools/devkit
+# 레포 안에 f1tenth_first4/ 폴더가 한 번 더 있으므로 경로가 두 번 겹칩니다. 모르겠으면: find ~/skeleton/src -name run_site.sh
+cd ~/skeleton/src/f1tenth_first4/f1tenth_first4/tools/devkit
 bash run_site.sh                        # 워크스페이스가 ~/skeleton 이 아니면 DEVKIT_WS=~/다른곳 bash run_site.sh
 # → 노트북/폰 브라우저: http://<Jetson IP>:8770
 ```
