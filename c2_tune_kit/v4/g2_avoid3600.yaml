@@ -1,0 +1,6 @@
+# GAP 2단계: 회피·코너 하한 (기본 3100 ≈ 0.67 m/s → 3600 ≈ 0.78 m/s)
+# 1단계에서 채택한 fast_erpm 값을 아래에 같이 적는다
+/**:
+  ros__parameters:
+    fast_erpm: 9000.0
+    avoid_erpm: 3600.0

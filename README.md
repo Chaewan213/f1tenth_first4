@@ -4,6 +4,10 @@ LiDAR로 장애물 사이의 통로를 찾는 **GAP**과 카메라로 노란 차
 
 [최종 소스 24개](C2_V5_gate30_lane_early_curve_v2/) · [제어 알고리즘과 파일별 역할](docs/control.md) · [시행착오와 검증 기록](docs/experiments.md)
 
+## 개발 도구
+
+[c2_tune_kit · 속도 튜닝과 주행 로그 분석](c2_tune_kit/)은 설정 후보별 평균 명령 속도, 전환 횟수, 정지 사유와 조향 변화를 비교한다. V4 기반 실험용 도구로, 최종 V5 주행은 아래 절차만 사용한다.
+
 ## 최종 주행 설정
 
 | 모드 | 직선 상한 | 커브 상한 | 커브 진입 | 직선 복귀 |
@@ -27,7 +31,7 @@ python -m pip install pytest numpy PyYAML
 python -m pytest -q
 ```
 
-Python 3.12에서 **36개 통과** · 원본 테스트 32개와 [속도 상한 추가 검사 4개](checks/test_v5_profiles.py). Jetson에서의 센서 연결, 모델 추론, 주행 성능은 별도 검증 대상이다.
+Python 3.12에서 **46개 통과** · V5 원본 32개, [속도 상한 추가 검사 4개](checks/test_v5_profiles.py), [튜닝 도구 검사 10개](c2_tune_kit/repeat_auto/). Jetson에서의 센서 연결, 모델 추론, 주행 성능은 별도 검증 대상이다.
 
 ## Jetson에서 실행하기
 
@@ -73,6 +77,6 @@ bash run_c2_four_speed.sh --mode AUTO --drive \
 
 ## 제출본 범위
 
-원본 `C2_FINAL.zip`에서 Python 캐시를 제외한 파일 24개의 내용과 폴더 이름을 유지했다. 추가 문서와 테스트는 원본 폴더 밖에 두었다. 이전 버전 소스는 포함하지 않았다.
+원본 `C2_FINAL.zip`에서 Python 캐시를 제외한 파일 24개의 내용과 폴더 이름을 유지했다. 추가 문서와 테스트는 원본 폴더 밖에 두었다. 별도로 받은 `C2_TOOLS.zip`의 튜닝 도구는 `c2_tune_kit/`에 분리했다.
 
 원본 ZIP SHA-256 · `669bf14bc16a58a1c819bc976dba2078411c1080337472c2afd809cc88938351`
