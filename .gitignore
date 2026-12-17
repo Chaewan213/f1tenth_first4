@@ -4,3 +4,7 @@ __pycache__/
 .venv/
 c2_transition_logs_*/
 c2_gate30_events/
+c2_viz_rec/
+c2_viz_saves/
+c2_camviz_rec/
+c2_camviz_saves/

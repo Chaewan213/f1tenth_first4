@@ -8,6 +8,20 @@ LiDAR로 장애물 사이의 통로를 찾는 **GAP**과 카메라로 노란 차
 
 [c2_tune_kit · 속도 튜닝과 주행 로그 분석](c2_tune_kit/)은 설정 후보별 평균 명령 속도, 전환 횟수, 정지 사유와 조향 변화를 비교한다. V4 기반 실험용 도구로, 최종 V5 주행은 아래 절차만 사용한다.
 
+### 실시간 주행 시각화
+
+센서와 주행 노드가 실행 중인 Jetson에서 각 도구를 별도 터미널로 실행한다. 아래 명령은 저장소 루트 기준이며 자동 기록을 끈다. 같은 네트워크의 브라우저에서 `<Jetson-IP>`를 실제 주소로 바꿔 접속한다.
+
+| 도구 | 실행 명령 | 접속 주소 |
+|---|---|---|
+| [c2_viz · LiDAR 스캔, 조향과 속도 비교](c2_viz/) | `bash c2_viz/c2_viz.sh --no-record` | `http://<Jetson-IP>:8090` |
+| [c2_camviz · 카메라 영상, 차선 목표점과 조감도](c2_camviz/) | `bash c2_camviz/c2_camviz.sh --no-record` | `http://<Jetson-IP>:8091` |
+
+두 화면은 동시에 열 수 있다. 화면을 멈춰도 차량은 정지하지 않는다. 서버는 인증 없이 모든 네트워크 인터페이스에서 요청을 받으므로 신뢰할 수 있는 네트워크에서만 사용한다.
+
+- **V5 전환 확인** · 도구에 표시되는 V4용 신뢰도 기준과 V5의 진입 조건은 다르다. 실제 전환은 [V5 제어 로직](docs/control.md)과 `/c2_transition/status`를 기준으로 확인한다.
+- **기록과 재생** · `--no-record`를 생략하면 LiDAR는 `~/c2_viz_rec/`에 JSONL 파일을, 카메라는 `~/c2_camviz_rec/`에 실행별 폴더를 만든다. 각 Python 프로그램에 `--replay`와 해당 파일 또는 폴더 경로를 지정하면 ROS 없이 재생할 수 있다. 차량 녹화 자료는 저장소에 포함하지 않았다.
+
 ## 최종 주행 설정
 
 | 모드 | 직선 상한 | 커브 상한 | 커브 진입 | 직선 복귀 |
@@ -27,11 +41,14 @@ LiDAR로 장애물 사이의 통로를 찾는 **GAP**과 카메라로 노란 차
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install pytest numpy PyYAML
+python -m pip install pytest numpy PyYAML opencv-python-headless
 python -m pytest -q
+python c2_camviz/test_c2_camviz.py
 ```
 
-Python 3.12에서 **46개 통과** · V5 원본 32개, [속도 상한 추가 검사 4개](checks/test_v5_profiles.py), [튜닝 도구 검사 10개](c2_tune_kit/repeat_auto/). Jetson에서의 센서 연결, 모델 추론, 주행 성능은 별도 검증 대상이다.
+Python 3.12에서 **46개 통과** · V5 원본 32개, [속도 상한 추가 검사 4개](checks/test_v5_profiles.py), [튜닝 도구 검사 10개](c2_tune_kit/repeat_auto/). 카메라 자체 시험은 pytest와 별도로 실행한다.
+
+모의 데이터로 두 시각화 서버의 화면 HTML, 상태와 그래프 데이터, 카메라 및 조감도 이미지 응답을 확인했다. 카메라 자체 시험에 팀의 [lane_core.py](https://github.com/Chaewan213/f1tenth_first4/blob/lap-ok-1213/f1tenth_first4/lane_planner/lane_planner/lane_core.py) 경로를 인자로 추가한 검사도 18개 모두 통과했다. Jetson에서의 실시간 센서 연결과 주행 성능은 별도 검증 대상이다.
 
 ## Jetson에서 실행하기
 

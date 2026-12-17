@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>c2 주행 보기</title>
+<style>
+  body { margin: 0; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background: #111; color: #ddd; }
+  #wrap { display: grid; grid-template-columns: minmax(420px, 1fr) 360px; grid-template-rows: auto 220px; gap: 6px; padding: 6px; height: calc(100vh - 12px); box-sizing: border-box; }
+  #top { grid-column: 1; grid-row: 1; position: relative; background: #1b1b1b; border-radius: 6px; min-height: 360px; }
+  #side { grid-column: 2; grid-row: 1 / span 2; background: #1b1b1b; border-radius: 6px; padding: 10px; overflow-y: auto; font-size: 13px; }
+  #ts { grid-column: 1; grid-row: 2; background: #1b1b1b; border-radius: 6px; position: relative; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .big { font-size: 22px; font-weight: 700; }
+  .row { display: flex; justify-content: space-between; padding: 2px 0; border-bottom: 1px solid #262626; }
+  .k { color: #999; } .v { font-variant-numeric: tabular-nums; }
+  h3 { margin: 12px 0 4px; font-size: 13px; color: #8ab4f8; }
+  .warn { background: #5c1d1d; color: #ffb4b4; padding: 4px 6px; border-radius: 4px; margin: 3px 0; }
+  .ok { color: #9be39b; } .bad { color: #ff8a80; } .mid { color: #ffd166; }
+  button { background: #2b2b2b; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 4px 8px; margin: 2px; cursor: pointer; }
+  #controls { position: absolute; top: 6px; left: 6px; z-index: 2; }
+  #legend { position: absolute; bottom: 6px; left: 8px; z-index: 2; font-size: 12px; color: #bbb; }
+  #legend span { margin-right: 10px; }
+  #replay { margin-top: 6px; display: none; }
+  #replay input { width: 100%; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="top">
+    <canvas id="view"></canvas>
+    <div id="controls">
+      <button id="pause">멈춤</button>
+      <button id="zin">확대</button><button id="zout">축소</button>
+      <button id="save">최근 60초 저장</button>
+      <span id="saved" style="font-size:12px;color:#9be39b"></span>
+    </div>
+    <div id="legend">
+      <span style="color:#ff9f43">━ v4 명령</span><span style="color:#54a0ff">━ 카메라(차선) 명령</span>
+      <span style="color:#1dd1a1">━ 실제 /drive (+차폭)</span><span style="color:#ff9f43">┄ v4 목표 방향</span>
+      <span style="color:#a29bfe">◔ 측면 창 60~90°</span>
+    </div>
+  </div>
+  <div id="ts"><canvas id="chart"></canvas></div>
+  <div id="side">
+    <div id="replay"><input type="range" id="slider" min="0" value="0"><button id="play">재생</button> <span id="ri"></span></div>
+    <div class="big" id="mode">-</div>
+    <div id="reason" class="k">-</div>
+    <div id="warns"></div>
+    <h3>v4 (라이다 주행) 판단 — 0.25 s 마다</h3>
+    <div class="row"><span class="k">상태</span><span class="v" id="v4state">-</span></div>
+    <div class="row"><span class="k">범퍼 앞 거리 / 통로 거리</span><span class="v" id="v4bmp">-</span></div>
+    <div class="row"><span class="k">양옆 거리 (왼, 오)</span><span class="v" id="v4side">-</span></div>
+    <div class="row"><span class="k">목표 방향 / 조향</span><span class="v" id="v4tgt">-</span></div>
+    <h3>명령 (속도 m/s · 조향 °)</h3>
+    <div class="row"><span class="k" style="color:#ff9f43">v4</span><span class="v" id="c_v4">-</span></div>
+    <div class="row"><span class="k" style="color:#54a0ff">카메라</span><span class="v" id="c_lane">-</span></div>
+    <div class="row"><span class="k">router 선택</span><span class="v" id="c_selected">-</span></div>
+    <div class="row"><span class="k" style="color:#1dd1a1">/drive (최종)</span><span class="v" id="c_drive">-</span></div>
+    <div class="row"><span class="k">실제 속도 /odom</span><span class="v" id="odom">-</span></div>
+    <h3>스캔에서 직접 계산</h3>
+    <div class="row"><span class="k">정면(차폭 안) 범퍼 거리</span><span class="v" id="front">-</span></div>
+    <div class="row"><span class="k">측면 창 최소 (왼, 오)</span><span class="v" id="sides">-</span></div>
+    <div class="row"><span class="k">GAP 점수 추정 / router 값</span><span class="v" id="gapscore">-</span></div>
+    <h3>전환·안전</h3>
+    <div class="row"><span class="k">차선 신뢰도 (진입 ≥0.55)</span><span class="v" id="lconf">-</span></div>
+    <div class="row"><span class="k">전환 횟수 G→L / L→G</span><span class="v" id="trans">-</span></div>
+    <div class="row"><span class="k">safety</span><span class="v" id="safety">-</span></div>
+    <h3>토픽 상태</h3>
+    <div class="row"><span class="k">/scan 주기 · 지연</span><span class="v" id="scanhz">-</span></div>
+    <div class="row"><span class="k">/drive 주기</span><span class="v" id="drivehz">-</span></div>
+    <div class="row"><span class="k">시각</span><span class="v" id="wall">-</span></div>
+    <div class="row"><span class="k">차체·조향 한계 출처</span><span class="v" id="psrc_v4">-</span></div>
+    <div class="row"><span class="k">측면 기준 출처</span><span class="v" id="psrc_gap">-</span></div>
+  </div>
+</div>
+<script>
+'use strict';
+const view = document.getElementById('view'), chart = document.getElementById('chart');
+let meta = null, state = null, hist = [], paused = false, scale = 110, idx = 0, playing = false;
+const $ = (id) => document.getElementById(id);
+const deg = (r) => (r * 180 / Math.PI);
+const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x)) ? '-' : Number(x).toFixed(d);
+
+function fit(c) {
+  const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) {
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  }
+  const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [ctx, r.width, r.height];
+}
+
+function arcPoints(v, steer, startX, len) {
+  const L = meta.wheelbase, k = Math.tan(steer) / L, pts = [];
+  let x = startX, y = 0, th = 0;
+  const n = Math.max(2, Math.round(len / 0.04));
+  for (let i = 0; i <= n; i++) {
+    pts.push([x, y, th]);
+    x += Math.cos(th) * 0.04; y += Math.sin(th) * 0.04; th += k * 0.04;
+  }
+  return pts;
+}
+
+function drawView() {
+  const [ctx, W, H] = fit(view);
+  ctx.clearRect(0, 0, W, H);
+  if (!meta) return;
+  const cx = W / 2, cy = H - 1.3 * scale - 10;
+  const P = (x, y) => [cx - y * scale, cy - x * scale];
+  // 격자
+  ctx.lineWidth = 1;
+  for (let m = -6; m <= 8; m += 0.5) {
+    ctx.strokeStyle = (m % 1 === 0) ? '#2e2e2e' : '#232323';
+    let [x1, y1] = P(m, -6), [x2, y2] = P(m, 6);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    [x1, y1] = P(-6, m); [x2, y2] = P(8, m);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  ctx.fillStyle = '#666'; ctx.font = '11px sans-serif';
+  for (let m = 1; m <= 6; m++) { const [px, py] = P(m, 0); ctx.fillText(m + ' m', px + 3, py - 2); }
+  // 측면 창
+  const c = (state && state.corridor) || meta.corridor;
+  ctx.fillStyle = 'rgba(162,155,254,0.10)'; ctx.strokeStyle = 'rgba(162,155,254,0.6)';
+  for (const sgn of [1, -1]) {
+    ctx.beginPath(); ctx.moveTo(...P(0, 0));
+    for (let a = 60; a <= 90; a += 2) {
+      const r = a * Math.PI / 180 * sgn; ctx.lineTo(...P(c * Math.cos(r), c * Math.sin(r)));
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  // 차체
+  const g = (state && state.geo) || meta.geo, hw = g.car_width / 2;
+  ctx.fillStyle = 'rgba(200,200,200,0.18)'; ctx.strokeStyle = '#bbb'; ctx.lineWidth = 1.5;
+  const [bx, by] = P(g.lidar_to_front, hw), [ex, ey] = P(-g.lidar_to_rear, -hw);
+  ctx.fillRect(bx, by, ex - bx, ey - by); ctx.strokeRect(bx, by, ex - bx, ey - by);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(...P(0, 0), 3, 0, 7); ctx.fill();
+  if (!state) return;
+  // 스캔
+  const s = state.scan;
+  if (s) {
+    for (let i = 0; i < s.r.length; i++) {
+      const rc = s.r[i]; if (rc <= 0) continue;
+      const r = rc / 100, a = s.amin + i * s.ainc;
+      const x = r * Math.cos(a), y = r * Math.sin(a);
+      ctx.fillStyle = r < 0.3 ? '#ff4d4d' : r < 0.6 ? '#ff9f43' : r < 1.0 ? '#feca57' : '#c8d6e5';
+      const [px, py] = P(x, y); ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+    }
+  }
+  // 계획점
+  const axle = meta.axle_from_lidar;
+  const pl = state.plans || {};
+  for (const [key, color] of [['lane', '#54a0ff'], ['gap', '#ff9f43']]) {
+    const p = pl[key]; if (!p || p.age > 0.5) continue;
+    ctx.fillStyle = color;
+    for (const [x, y] of p.pts) { const [px, py] = P(x - axle, y); ctx.beginPath(); ctx.arc(px, py, 3, 0, 7); ctx.fill(); }
+  }
+  // v4 목표 방향
+  const v4 = state.v4;
+  if (v4 && v4.age < 1.0) {
+    const a = v4.tgt * Math.PI / 180, len = Math.min(Math.max(v4.corr || 1, 0.5), 4);
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(...P(0, 0)); ctx.lineTo(...P(len * Math.cos(a), len * Math.sin(a))); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // 명령별 예상 경로
+  const cm = state.cmds || {};
+  const drawArc = (cmd, color, width, band) => {
+    if (!cmd || cmd.age > 0.5) return;
+    const len = Math.min(3.0, Math.max(0.6, Math.abs(cmd.v) * 1.5));
+    const pts = arcPoints(cmd.v, cmd.s, -axle, len);
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(...P(x, y)) : ctx.moveTo(...P(x, y))); ctx.stroke();
+    if (band) {
+      ctx.lineWidth = 1; ctx.globalAlpha = 0.6;
+      for (const sgn of [1, -1]) {
+        ctx.beginPath();
+        pts.forEach(([x, y, th], i) => {
+          const q = P(x - sgn * hw * Math.sin(th), y + sgn * hw * Math.cos(th));
+          i ? ctx.lineTo(...q) : ctx.moveTo(...q);
+        });
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  };
+  drawArc(cm.v4, '#ff9f43', 2, false);
+  drawArc(cm.lane, '#54a0ff', 2, false);
+  drawArc(cm.drive, '#1dd1a1', 4, true);
+  ctx.fillStyle = '#777'; ctx.fillText(`격자 0.5 m · ${scale}px/m`, W - 130, 16);
+}
+
+function drawChart() {
+  const [ctx, W, H] = fit(chart);
+  ctx.clearRect(0, 0, W, H);
+  if (!hist.length) return;
+  const t1 = hist[hist.length - 1].t, t0 = t1 - 20;
+  const X = (t) => 40 + (W - 50) * (t - t0) / 20;
+  const band = 14, h1 = (H - band - 20) * 0.6, h2 = (H - band - 20) * 0.4;
+  const Y1 = (d) => band + 6 + h1 / 2 - d / 30 * (h1 / 2);
+  const Y2 = (v) => band + 14 + h1 + h2 - v / 2.5 * h2;
+  const colors = { GAP: '#ff9f43', LANE: '#54a0ff', STOP: '#ff4d4d' };
+  for (let i = 0; i < hist.length - 1; i++) {
+    ctx.fillStyle = colors[hist[i].mode] || '#444';
+    ctx.fillRect(X(hist[i].t), 2, Math.max(1, X(hist[i + 1].t) - X(hist[i].t)), band - 4);
+  }
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 1; ctx.fillStyle = '#777'; ctx.font = '10px sans-serif';
+  for (const d of [-20, 0, 20]) { ctx.beginPath(); ctx.moveTo(40, Y1(d)); ctx.lineTo(W - 10, Y1(d)); ctx.stroke(); ctx.fillText(d + '°', 6, Y1(d) + 3); }
+  for (const v of [0, 1, 2]) { ctx.beginPath(); ctx.moveTo(40, Y2(v)); ctx.lineTo(W - 10, Y2(v)); ctx.stroke(); ctx.fillText(v + ' m/s', 2, Y2(v) + 3); }
+  const line = (key, color, Y, w) => {
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); let on = false;
+    for (const h of hist) {
+      const v = h[key]; if (v === null || v === undefined) { on = false; continue; }
+      on ? ctx.lineTo(X(h.t), Y(v)) : ctx.moveTo(X(h.t), Y(v)); on = true;
+    }
+    ctx.stroke();
+  };
+  line('v4', '#ff9f43', Y1, 1.5); line('lane', '#54a0ff', Y1, 1.5); line('drive', '#1dd1a1', Y1, 2.5);
+  line('dv', '#1dd1a1', Y2, 2); line('ov', '#eeeeee', Y2, 1.5);
+  ctx.fillStyle = '#aaa'; ctx.fillText('모드 띠: 주황 GAP / 파랑 LANE / 빨강 STOP   조향: 주황 v4, 파랑 카메라, 초록 최종   속도: 초록 명령, 흰색 실제', 44, H - 4);
+}
+
+function setText(id, text, cls) { const e = $(id); e.textContent = text; e.className = 'v ' + (cls || ''); }
+
+function updatePanel() {
+  if (!state) return;
+  const st = state.status || {}, cm = state.cmds || {}, d = state.derived || {}, v4 = state.v4;
+  const mode = st.selected || st.mode || '-';
+  $('mode').textContent = `${st.mode || '-'} → ${mode}`;
+  $('mode').style.color = { GAP: '#ff9f43', LANE: '#54a0ff', STOP: '#ff4d4d' }[mode] || '#ddd';
+  $('reason').textContent = st.reason || (state.status_age === null ? 'router 상태 없음 (/c2_transition/status)' : '-');
+  const warns = [];
+  if (state.scan_age === null || state.scan_age > 0.3) warns.push('라이다 /scan 끊김');
+  if (!cm.drive || cm.drive.age > 0.3) warns.push('/drive 명령 없음 (RB 안 누름 또는 주행 코드 꺼짐)');
+  if (!v4 || v4.age > 1.0) warns.push('v4 상태 로그 없음 (/rosout) — v4 꺼짐 또는 로그 안 옴');
+  if (state.odom_age === null || state.odom_age > 0.3) warns.push('/odom 끊김 (VESC)');
+  if (state.safety && /AEB|STOP|TIMEOUT/i.test(state.safety)) warns.push('safety: ' + state.safety);
+  if (d.front !== null && d.front !== undefined && d.front < 0.10) warns.push(`정면 범퍼 ${fmt(d.front * 100, 0)} cm — 거의 닿음`);
+  $('warns').innerHTML = warns.map((w) => `<div class="warn">${w}</div>`).join('');
+  if (v4) {
+    setText('v4state', `${v4.state}${v4.tags ? ' ' + v4.tags : ''} (${fmt(v4.age, 1)} s 전)`,
+            v4.state === 'STOP' ? 'bad' : v4.state === 'AVOID' ? 'mid' : 'ok');
+    setText('v4bmp', `${fmt(v4.bmp)} m / ${fmt(v4.corr)} m`, v4.bmp < 0.15 ? 'bad' : '');
+    setText('v4side', `${fmt(v4.left)} m, ${fmt(v4.right)} m`, Math.min(v4.left, v4.right) < 0.08 ? 'bad' : '');
+    setText('v4tgt', `${fmt(v4.tgt, 1)}° / ${fmt(v4.st, 1)}° (한계 ${fmt(deg((state.geo || meta.geo).max_steer_rad), 1)}°)`,
+            Math.abs(v4.st) >= deg((state.geo || meta.geo).max_steer_rad) - 0.5 ? 'mid' : '');
+  }
+  const c = (k) => { const x = cm[k]; return x ? `${fmt(x.v)} · ${fmt(deg(x.s), 1)}°${x.age > 0.3 ? ' (끊김)' : ''}` : '-'; };
+  for (const k of ['v4', 'lane', 'selected', 'drive']) setText('c_' + k, c(k));
+  setText('odom', `${fmt(state.odom_v)} m/s`);
+  setText('front', d.front === null || d.front === undefined ? '-' : `${fmt(d.front)} m`, d.front < 0.3 ? 'bad' : '');
+  setText('sides', `${fmt(d.left)} m, ${fmt(d.right)} m`);
+  setText('gapscore', `${fmt(d.gap_score_est, 1)} / ${fmt(st.gap_confidence, 1)}  (기준 ${state.corridor ?? meta.corridor} m)`);
+  setText('lconf', fmt(st.lane_confidence), st.lane_confidence >= 0.55 ? 'ok' : 'mid');
+  setText('trans', `${st.gap_to_lane ?? '-'} / ${st.lane_to_gap ?? '-'}`);
+  setText('safety', state.safety || '-', state.safety && /OK/.test(state.safety) ? 'ok' : 'bad');
+  setText('scanhz', `${fmt(state.scan_hz, 1)} Hz · ${fmt(state.scan_age, 2)} s`, state.scan_hz < 12 ? 'bad' : '');
+  setText('drivehz', `${fmt(state.drive_hz, 1)} Hz`);
+  setText('wall', state.wall || '-');
+  const ps = state.param_src || {};
+  setText('psrc_v4', ps.v4 || '-'); setText('psrc_gap', ps.gap || '-');
+}
+
+async function poll() {
+  if (paused) return;
+  try {
+    const q = meta && meta.replay ? `?i=${idx}` : '';
+    state = await (await fetch('/state' + q)).json();
+    updatePanel(); drawView();
+  } catch (e) { /* 다음 주기에 다시 */ }
+}
+async function pollHist() {
+  if (paused) return;
+  try { const q = meta && meta.replay ? `?i=${idx}` : ''; hist = await (await fetch('/hist' + q)).json(); drawChart(); } catch (e) {}
+}
+
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '계속' : '멈춤'; };
+$('zin').onclick = () => { scale = Math.min(400, Math.round(scale * 1.25)); drawView(); };
+$('zout').onclick = () => { scale = Math.max(30, Math.round(scale / 1.25)); drawView(); };
+$('save').onclick = async () => {
+  try { const r = await (await fetch('/save')).json(); $('saved').textContent = `저장: ${r.path} (${r.frames})`; }
+  catch (e) { $('saved').textContent = '저장 실패'; }
+};
+$('slider').oninput = (e) => { idx = +e.target.value; $('ri').textContent = `${idx} / ${meta.n - 1}`; poll(); pollHist(); };
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '정지' : '재생'; };
+window.onresize = () => { drawView(); drawChart(); };
+
+(async () => {
+  meta = await (await fetch('/meta')).json();
+  if (meta.replay) {
+    $('replay').style.display = 'block'; $('save').style.display = 'none';
+    $('slider').max = meta.n - 1; $('ri').textContent = `0 / ${meta.n - 1}`;
+    setInterval(() => {
+      if (playing && idx < meta.n - 1) { idx++; $('slider').value = idx; $('ri').textContent = `${idx} / ${meta.n - 1}`; poll(); pollHist(); }
+    }, 100);
+    poll(); pollHist();
+  } else {
+    setInterval(poll, 100); setInterval(pollHist, 250);
+  }
+})();
+</script>
+</body>
+</html>

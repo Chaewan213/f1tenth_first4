@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>c2 카메라 주행 보기</title>
+<style>
+  body { margin: 0; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background: #111; color: #ddd; }
+  #wrap { display: grid; grid-template-columns: minmax(480px, 1fr) 390px; gap: 6px; padding: 6px; box-sizing: border-box; height: 100vh; }
+  #left { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow-y: auto; }
+  #imgs { display: grid; grid-template-columns: 640fr 604fr; gap: 6px; align-items: start; }
+  .card { background: #1b1b1b; border-radius: 6px; padding: 4px; position: relative; min-width: 0; }
+  #cam { width: 100%; aspect-ratio: 640 / 400; display: block; background: #000; }
+  #bev { width: 100%; aspect-ratio: 604 / 380; display: block; background: #000; }
+  @media (max-width: 1100px) { #imgs { grid-template-columns: 1fr; } }
+  .cap { font-size: 12px; color: #999; padding: 2px 4px; }
+  #chartbox { height: 320px; min-height: 320px; }
+  #chart { width: 100%; height: 100%; display: block; }
+  #side { background: #1b1b1b; border-radius: 6px; padding: 10px; overflow-y: auto; font-size: 13px; }
+  .big { font-size: 22px; font-weight: 700; }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px solid #262626; }
+  .k { color: #999; } .v { font-variant-numeric: tabular-nums; text-align: right; }
+  h3 { margin: 12px 0 4px; font-size: 13px; color: #8ab4f8; }
+  .warn { background: #5c1d1d; color: #ffb4b4; padding: 4px 6px; border-radius: 4px; margin: 3px 0; }
+  .info { background: #1d3550; color: #b4d4ff; padding: 4px 6px; border-radius: 4px; margin: 3px 0; }
+  .ok { color: #9be39b; } .bad { color: #ff8a80; } .mid { color: #ffd166; }
+  .chk { padding: 3px 0; border-bottom: 1px solid #262626; }
+  .wins { font-family: monospace; letter-spacing: 1px; }
+  button { background: #2b2b2b; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 4px 8px; margin: 2px; cursor: pointer; }
+  #replay { display: none; margin-bottom: 6px; } #replay input { width: 100%; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="left">
+    <div>
+      <button id="pause">멈춤</button>
+      <button id="save">최근 60초 저장</button>
+      <span id="saved" style="font-size:12px;color:#9be39b"></span>
+    </div>
+    <div id="imgs">
+      <div class="card"><img id="cam" alt="camera">
+        <div class="cap">카메라 (모델 입력과 같은 보정 영상) · 빨강 = 모델 목표점 · 노랑 X = 테이프(HSV)로 잰 1 m 앞 차선 가운데 · 하늘색 = 카메라 명령으로 갈 길 · 초록 = 실제 /drive 로 갈 길 · 흰 점선 = 1 m · 보라 원 = tracker 목표</div></div>
+      <div class="card"><img id="bev" alt="bev">
+        <div class="cap" id="bevcap">왼쪽 = 모델이 보는 바닥 그림(BEV), 오른쪽 = 노란 테이프로 잡힌 픽셀. 네모 = 신뢰도 계산 창 (초록 = 테이프 잡힘, 빨강 = 못 잡음). 노란 곡선 = 찾은 테이프</div></div>
+    </div>
+    <div class="card" id="chartbox"><canvas id="chart"></canvas></div>
+  </div>
+  <div id="side">
+    <div id="replay"><input type="range" id="slider" min="0" value="0"><button id="play">재생</button> <span id="ri"></span></div>
+    <div class="big" id="mode">-</div>
+    <div id="reason" class="k">-</div>
+    <div id="warns"></div>
+
+    <h3 id="trans_title">모드 전환 조건</h3>
+    <div id="trans">-</div>
+
+    <h3>코너 진단 (1 m 앞 목표, + = 왼쪽)</h3>
+    <div class="row"><span class="k">모델 목표 y</span><span class="v" id="my">-</span></div>
+    <div class="row"><span class="k">테이프(HSV)로 잰 가운데 y</span><span class="v" id="hy">-</span></div>
+    <div class="row"><span class="k">차이 (모델 − 테이프)</span><span class="v" id="dy">-</span></div>
+    <div class="row"><span class="k">모델 목표 ↔ 가장 가까운 테이프 (정상 약 0.6 m)</span><span class="v" id="tg">-</span></div>
+    <div class="row"><span class="k">필요한 조향 (순수 추종)</span><span class="v" id="pp">-</span></div>
+    <div class="row"><span class="k">카메라 명령 조향 (tracker)</span><span class="v" id="lanedeg">-</span></div>
+    <div class="row"><span class="k">최종 /drive 조향</span><span class="v" id="drivedeg">-</span></div>
+    <div class="row"><span class="k">조향 한계 · 변화 속도 제한</span><span class="v" id="limits">-</span></div>
+
+    <h3>차선 신뢰도 (조향에는 안 쓰임, 모드 전환에만)</h3>
+    <div class="row"><span class="k">lane_planner 값 (router 가 씀)</span><span class="v" id="lc">-</span></div>
+    <div class="row"><span class="k">이 도구 계산 (왼 비율, 오 비율)</span><span class="v" id="ce">-</span></div>
+    <div class="row"><span class="k">왼쪽 창 (아래 → 위)</span><span class="v wins" id="wl">-</span></div>
+    <div class="row"><span class="k">오른쪽 창 (아래 → 위)</span><span class="v wins" id="wr">-</span></div>
+    <div class="row"><span class="k">노란 픽셀 · 밝기</span><span class="v" id="yp">-</span></div>
+    <div class="row"><span class="k">GAP 점수 (양옆 벽, 0/0.5/1)</span><span class="v" id="gc">-</span></div>
+
+    <h3>속도 (m/s)</h3>
+    <div class="row"><span class="k">카메라 명령 / 최종 / 실제</span><span class="v" id="spd">-</span></div>
+    <div class="row"><span class="k">차선 속도 상한 (plan)</span><span class="v" id="sl">-</span></div>
+
+    <h3>토픽 · 지연</h3>
+    <div class="row"><span class="k">카메라 영상</span><span class="v" id="hz_cam">-</span></div>
+    <div class="row"><span class="k">/plan/lane 주기 · 영상→계획 지연</span><span class="v" id="hz_plan">-</span></div>
+    <div class="row"><span class="k">카메라 명령 · /drive 주기</span><span class="v" id="hz_cmd">-</span></div>
+    <div class="row"><span class="k">BEV 출처</span><span class="v" id="bevsrc">-</span></div>
+
+    <h3>설정값 (실행 중인 노드에서 읽음)</h3>
+    <div class="row"><span class="k">tracker</span><span class="v" id="p_tr">-</span></div>
+    <div class="row"><span class="k">lane_planner HSV · 창</span><span class="v" id="p_lp">-</span></div>
+    <div class="row"><span class="k">전환 기준</span><span class="v" id="p_rt">-</span></div>
+    <div class="row"><span class="k">모델</span><span class="v" id="p_md">-</span></div>
+    <div class="row"><span class="k">시각</span><span class="v" id="wall">-</span></div>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x)) ? '-' : Number(x).toFixed(d);
+const sgn = (x, d = 2) => (x === null || x === undefined) ? '-' : (x >= 0 ? '+' : '') + Number(x).toFixed(d);
+const deg = (r) => r * 180 / Math.PI;
+let meta = null, state = null, hist = [], paused = false, idx = 0, playing = false, lastSeq = null;
+
+const REASONS = {
+  forwarded_v4_to_mux: '라이다(v4) 명령을 그대로 보냄',
+  forwarded_camera_through_aeb: '카메라 명령을 AEB 거쳐 보냄',
+  autonomous_deadman_inactive: 'RB 를 안 누름 (정지)',
+  safety_AEB: 'AEB 정지 (앞이 가까움)',
+  camera_requested_stop: '카메라가 정지 요청 (속도 0)',
+  selected_command_missing_stale_or_invalid: '고른 쪽 명령이 없거나 늦음',
+  safety_feedback_missing_or_stale: 'safety 응답 없음',
+  camera_safety_publishers_unavailable: '카메라 safety 노드 연결 이상',
+  multiple_route_publishers: '같은 토픽을 내는 노드가 2개',
+  unexpected_drive_publishers: '/drive 를 내는 다른 노드가 있음',
+  stop_requested: '정지 요청됨',
+};
+const MODE_COLOR = { GAP: '#ff9f43', LANE: '#54a0ff', STOP: '#ff4d4d' };
+
+function setText(id, text, cls) { const e = $(id); e.textContent = text; e.className = 'v ' + (cls || ''); }
+function check(ok, label, value) {
+  const mark = ok ? '<span class="ok">✔</span>' : '<span class="bad">✘</span>';
+  return `<div class="chk">${mark} ${label} <span class="k">(${value})</span></div>`;
+}
+function winStr(hits) { return hits ? hits.map((h) => h ? '■' : '□').join('') : '-'; }
+
+function updatePanel() {
+  if (!state) return;
+  const st = state.status || {}, cm = state.cmds || {}, d = state.diag || {}, vis = state.vision || {};
+  const pr = state.params || {}, tr = pr.tracker || {}, lp = pr.lane || {}, rt = pr.router || {};
+  const mode = st.mode || '-', sel = st.selected || '-';
+  $('mode').textContent = `${mode} → ${sel}`;
+  $('mode').style.color = MODE_COLOR[sel] || '#ddd';
+  $('reason').textContent = st.reason ? (REASONS[st.reason] || st.reason) + `  [${st.reason}]`
+    : (state.status_age === null ? 'router 상태 없음 (c2 주행이 안 떠 있음)' : '-');
+
+  const W = [], I = [];
+  if (state.bundle_err) W.push('모델 폴더 읽기 실패: ' + state.bundle_err);
+  else if (!state.bundle) I.push('모델 폴더를 아직 모름: c2 주행을 띄우면 lane_planner 에서 자동으로 읽음 (또는 --model-dir)');
+  if (vis.cam_err) W.push('카메라 영상 해석 실패: ' + vis.cam_err);
+  if (!state.hz || !state.hz.cam) W.push('카메라 영상 없음 (창 B 카메라 드라이버 확인)');
+  const pl = state.plan;
+  if (!pl || pl.age === null || pl.age > 0.5) W.push('/plan/lane 없음 (lane_planner 꺼짐 또는 멈춤)');
+  else {
+    if (pl.delay !== null && pl.delay > 0.15) W.push(`영상→계획 지연 ${fmt(pl.delay * 1000, 0)} ms: 빠를수록 늦게 꺾음`);
+    if (state.hz.plan && state.hz.plan < 10) W.push(`/plan/lane ${fmt(state.hz.plan, 1)} Hz: 처리가 느림`);
+  }
+  if (d.saturated) W.push(`필요 조향 ${fmt(d.pp_raw_deg, 1)}° > 한계 ${fmt(deg(tr.max_steering_angle), 1)}°: 차가 더 못 꺾음 → 이 커브는 속도를 낮춰야 함`);
+  if (d.lag_deg !== undefined && Math.abs(d.lag_deg) > 5) W.push(`카메라 명령이 필요 조향보다 ${fmt(Math.abs(d.lag_deg), 1)}° 늦음 (조향 변화 속도 제한 ${fmt(tr.max_steering_rate, 1)} rad/s)`);
+  if (vis.hsv_how && vis.hsv_how.includes('same')) I.push('커브: 바깥 테이프 하나만 보임 → 왼쪽·오른쪽 창이 같은 테이프를 따라가서 신뢰도가 낮아짐 (정상 동작)');
+  if (d.model_minus_hsv !== undefined && Math.abs(d.model_minus_hsv) > (vis.hsv_how === 'both' ? 0.15 : 0.25))
+    W.push(`모델 목표가 테이프 가운데와 ${fmt(Math.abs(d.model_minus_hsv) * 100, 0)} cm 다름 (${d.model_minus_hsv > 0 ? '모델이 더 왼쪽' : '모델이 더 오른쪽'})`);
+  if (d.tape_gap !== undefined && d.tape_gap < 0.3) W.push(`모델 목표가 테이프에서 ${fmt(d.tape_gap * 100, 0)} cm 밖에 안 떨어짐 (정상 약 60 cm): 테이프 위를 타고 가는 중일 수 있음`);
+  if (st.lane_confidence !== undefined && st.lane_confidence !== null && vis.conf_est !== undefined && vis.conf_est !== null
+      && Math.abs(st.lane_confidence - vis.conf_est) > 0.2)
+    I.push('이 도구 신뢰도와 lane_planner 값이 다름: BEV 출처가 다르거나 HSV 값을 아직 못 읽음');
+  $('warns').innerHTML = W.map((w) => `<div class="warn">${w}</div>`).join('') + I.map((w) => `<div class="info">${w}</div>`).join('');
+
+  // 전환 조건
+  let html = '';
+  if (d.to_lane) {
+    $('trans_title').textContent = '지금 GAP → 차선(LANE)으로 넘어가려면 (모두 ✔ + 연속 ' + (rt.confirm_frames ?? 5) + '번)';
+    const t = d.to_lane;
+    html += check(t.lane_conf[0], `차선 신뢰도 ≥ ${fmt(rt.lane_high)}`, fmt(t.lane_conf[1]));
+    html += check(t.gap_zero[0], 'GAP 점수 = 0 (양옆 측면 창 안에 벽 없음)', fmt(t.gap_zero[1], 1));
+    html += check(t.camera_ready[0], '카메라 명령 준비 (속도 > 0, safety OK)', t.camera_ready[1]);
+    html += check(t.gap_started[0], '장애물 구간 한 번 시작됨', String(t.gap_started[1]));
+  } else if (d.to_gap) {
+    $('trans_title').textContent = '지금 LANE → 장애물(GAP)로 넘어가려면 (둘 다 ✔ + 연속 ' + (rt.confirm_frames ?? 5) + '번)';
+    const t = d.to_gap;
+    html += check(t.gap_wall[0], 'GAP 점수 ≥ 0.5 (측면 창 안에 벽)', fmt(t.gap_wall[1], 1));
+    html += check(t.lane_low[0], `차선 신뢰도 < ${fmt(rt.lane_low)}`, fmt(t.lane_low[1]));
+    html += '<div class="k" style="padding-top:3px">→ 신뢰도가 ' + fmt(rt.lane_low) + ' 이상이면 커브에서 테이프를 놓쳐도 계속 LANE 으로 감</div>';
+  } else {
+    $('trans_title').textContent = '모드 전환 조건';
+    html = '<div class="k">router 상태 없음 (AUTO 로 c2 주행 중일 때 표시)</div>';
+  }
+  $('trans').innerHTML = html;
+
+  // 코너 진단
+  setText('my', d.model_y !== undefined ? sgn(d.model_y) + ' m' : '-');
+  setText('hy', vis.hsv_y !== undefined && vis.hsv_y !== null ? `${sgn(vis.hsv_y)} m (${{ both: '양쪽 테이프', left: '왼쪽 테이프만', right: '오른쪽 테이프만', 'right(same)': '바깥 테이프 하나, 오른쪽 경계', 'left(same)': '바깥 테이프 하나, 왼쪽 경계', none: '-' }[vis.hsv_how] || vis.hsv_how})` : '테이프 못 찾음');
+  setText('dy', d.model_minus_hsv !== undefined ? sgn(d.model_minus_hsv) + ' m' : '-', d.model_minus_hsv !== undefined && Math.abs(d.model_minus_hsv) > 0.15 ? 'bad' : '');
+  setText('tg', d.tape_gap !== undefined ? fmt(d.tape_gap) + ' m' : '-', d.tape_gap !== undefined && d.tape_gap < 0.3 ? 'bad' : '');
+  setText('pp', d.pp_deg !== undefined ? `${sgn(d.pp_deg, 1)}°${d.saturated ? ' (한계에 막힘, 원래 ' + sgn(d.pp_raw_deg, 1) + '°)' : ''}` : '-', d.saturated ? 'bad' : '');
+  const cdeg = (c) => (c && c.age !== null && c.age < 0.5) ? sgn(deg(c.s), 1) + '°' : '-';
+  setText('lanedeg', cdeg(cm.lane) + (d.lag_deg !== undefined ? `  (차이 ${sgn(d.lag_deg, 1)}°)` : ''), d.lag_deg !== undefined && Math.abs(d.lag_deg) > 5 ? 'mid' : '');
+  setText('drivedeg', cdeg(cm.drive));
+  setText('limits', `${fmt(deg(tr.max_steering_angle), 1)}° · ${fmt(tr.max_steering_rate, 1)} rad/s`);
+
+  // 신뢰도
+  setText('lc', fmt(st.lane_confidence), st.lane_confidence >= (rt.lane_high ?? 0.55) ? 'ok' : st.lane_confidence < (rt.lane_low ?? 0.3) ? 'bad' : 'mid');
+  setText('ce', vis.conf_est !== undefined ? `${fmt(vis.conf_est)} (${fmt(vis.lr, 1)}, ${fmt(vis.rr, 1)})` : '-');
+  setText('wl', winStr(vis.win_hits && vis.win_hits[0]));
+  setText('wr', winStr(vis.win_hits && vis.win_hits[1]));
+  setText('yp', `${fmt(vis.yellow_pct, 1)} % · ${fmt(vis.cam_mean, 0)}`);
+  setText('gc', fmt(st.gap_confidence, 1), st.gap_confidence === 0 ? 'ok' : 'mid');
+
+  const v = (c) => (c && c.age !== null && c.age < 0.5) ? fmt(c.v) : '-';
+  setText('spd', `${v(cm.lane)} / ${v(cm.drive)} / ${fmt(state.odom_v)}`);
+  setText('sl', pl ? fmt(pl.sl) : '-');
+  const hz = state.hz || {};
+  setText('hz_cam', `${fmt(hz.cam, 1)} Hz`, hz.cam ? '' : 'bad');
+  setText('hz_plan', `${fmt(hz.plan, 1)} Hz · ${pl && pl.delay !== null ? fmt(pl.delay * 1000, 0) + ' ms' : '-'}`, (pl && pl.delay > 0.15) || (hz.plan && hz.plan < 10) ? 'bad' : '');
+  setText('hz_cmd', `${fmt(hz.lane, 1)} · ${fmt(hz.drive, 1)} Hz`);
+  setText('bevsrc', vis.bev_src || '-');
+
+  const ps = state.param_src || {};
+  setText('p_tr', `wheelbase ${fmt(tr.wheelbase)} · l0 ${fmt(tr['lane.lookahead_l0'])} · k ${fmt(tr['lane.lookahead_k'])} · a_lat ${fmt(tr.a_lat_max, 1)} [${ps.tracker === '실행 중인 노드' ? '노드' : '기본값'}]`);
+  setText('p_lp', `${JSON.stringify(lp.hsv_low)}~${JSON.stringify(lp.hsv_high)} · 창 ${lp.n_windows}×±${lp.window_margin}px · 최소 ${lp.min_pixels} [${ps.lane === '실행 중인 노드' ? '노드' : '기본값'}]`);
+  setText('p_rt', `진입 ≥ ${fmt(rt.lane_high)} · 이탈 < ${fmt(rt.lane_low)} · ${rt.confirm_frames}번 [${ps.router === '실행 중인 노드' ? '노드' : '기본값'}]`);
+  const b = state.bundle;
+  setText('p_md', b ? `${b.arch} · ${b.created} · 높이 ${fmt(b.pose.height_m, 3)} m · pitch ${fmt(b.pose.pitch_deg, 1)}°${b.sha_ok ? '' : ' · SHA 불일치'}` : '-', b && !b.sha_ok ? 'bad' : '');
+  setText('wall', state.wall || '-');
+}
+
+function fit(c) {
+  const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) {
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  }
+  const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [ctx, r.width, r.height];
+}
+
+function drawChart() {
+  const [ctx, W, H] = fit($('chart'));
+  ctx.clearRect(0, 0, W, H);
+  if (!hist.length) return;
+  const t1 = hist[hist.length - 1].t, t0 = t1 - 20, L = 46, R = W - 8;
+  const X = (t) => L + (R - L) * (t - t0) / 20;
+  const band = 12, gap = 16, ph = (H - band - 4 * gap) / 3;
+  const panels = [
+    { top: band + gap, lo: -0.6, hi: 0.6, ticks: [-0.5, 0, 0.5], unit: ' m', title: '1 m 앞 좌우 목표 (+ 왼쪽): 빨강 모델 · 노랑 테이프(HSV)',
+      lines: [['hy', '#ffd166', 1.5], ['my', '#ff5c5c', 2]] },
+    { top: band + 2 * gap + ph, lo: -30, hi: 30, ticks: [-20, 0, 20], unit: '°', title: '조향: 흰 점선 필요(순수 추종) · 하늘 카메라 명령 · 초록 최종',
+      lines: [['pp', '#ffffff', 1, [4, 3]], ['lane', '#5fd7ff', 1.5], ['drive', '#1dd1a1', 2.5]] },
+    { top: band + 3 * gap + 2 * ph, lo: 0, hi: 1, ticks: [0, 0.5, 1], unit: '', title: '신뢰도: 파랑 lane_planner · 회색 이 도구 · 주황 GAP 점수 · 점선 = 진입/이탈 기준',
+      lines: [['ce', '#888', 1], ['lc', '#54a0ff', 2], ['gc', '#ff9f43', 1.5]] },
+  ];
+  const colors = MODE_COLOR;
+  for (let i = 0; i < hist.length - 1; i++) {
+    ctx.fillStyle = colors[hist[i].mode] || '#444';
+    ctx.fillRect(X(hist[i].t), 1, Math.max(1, X(hist[i + 1].t) - X(hist[i].t)), band - 2);
+  }
+  ctx.font = '10px sans-serif';
+  for (const p of panels) {
+    const Y = (v) => p.top + ph - (Math.max(p.lo, Math.min(p.hi, v)) - p.lo) / (p.hi - p.lo) * ph;
+    ctx.fillStyle = '#aaa'; ctx.fillText(p.title, L, p.top - 4);
+    ctx.strokeStyle = '#2e2e2e'; ctx.lineWidth = 1;
+    for (const tk of p.ticks) {
+      ctx.beginPath(); ctx.moveTo(L, Y(tk)); ctx.lineTo(R, Y(tk)); ctx.stroke();
+      ctx.fillStyle = '#777'; ctx.fillText(tk + p.unit, 4, Y(tk) + 3);
+    }
+    if (p.lo === 0 && state && state.params) {
+      const rt = state.params.router || {};
+      ctx.setLineDash([5, 4]);
+      for (const [v, c] of [[rt.lane_high, '#9be39b'], [rt.lane_low, '#ff8a80']]) {
+        if (v === undefined || v === null) continue;
+        ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(R, Y(v)); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+    if (p.lo === -30 && state && state.params) {
+      const m = deg((state.params.tracker || {}).max_steering_angle || 0);
+      ctx.setLineDash([2, 4]); ctx.strokeStyle = '#ff8a80';
+      for (const s of [m, -m]) { ctx.beginPath(); ctx.moveTo(L, Y(s)); ctx.lineTo(R, Y(s)); ctx.stroke(); }
+      ctx.setLineDash([]);
+    }
+    for (const [key, color, w, dash] of p.lines) {
+      ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []);
+      ctx.beginPath(); let on = false;
+      for (const h of hist) {
+        const v = h[key];
+        if (v === null || v === undefined) { on = false; continue; }
+        on ? ctx.lineTo(X(h.t), Y(v)) : ctx.moveTo(X(h.t), Y(v)); on = true;
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+}
+
+function refreshImages() {
+  if (!state) return;
+  const seq = state.img_seq;
+  if (seq === lastSeq) return;
+  lastSeq = seq;
+  const q = meta && meta.replay ? `i=${idx}&` : '';
+  $('cam').src = `/cam.jpg?${q}s=${encodeURIComponent(seq)}`;
+  $('bev').src = `/bev.jpg?${q}s=${encodeURIComponent(seq)}`;
+}
+
+async function poll() {
+  if (paused) return;
+  try {
+    const q = meta && meta.replay ? `?i=${idx}` : '';
+    state = await (await fetch('/state' + q)).json();
+    updatePanel(); refreshImages();
+  } catch (e) { /* 다음 주기에 다시 */ }
+}
+async function pollHist() {
+  if (paused) return;
+  try { const q = meta && meta.replay ? `?i=${idx}` : ''; hist = await (await fetch('/hist' + q)).json(); drawChart(); } catch (e) {}
+}
+
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '계속' : '멈춤'; };
+$('save').onclick = async () => {
+  try { const r = await (await fetch('/save')).json(); $('saved').textContent = `저장: ${r.path} (${r.frames})`; }
+  catch (e) { $('saved').textContent = '저장 실패'; }
+};
+$('slider').oninput = (e) => { idx = +e.target.value; $('ri').textContent = `${idx} / ${meta.n - 1}`; poll(); pollHist(); };
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '정지' : '재생'; };
+window.onresize = () => drawChart();
+
+(async () => {
+  meta = await (await fetch('/meta')).json();
+  if (meta.replay) {
+    $('replay').style.display = 'block'; $('save').style.display = 'none';
+    $('slider').max = meta.n - 1; $('ri').textContent = `0 / ${meta.n - 1}`;
+    setInterval(() => {
+      if (playing && idx < meta.n - 1) { idx++; $('slider').value = idx; $('ri').textContent = `${idx} / ${meta.n - 1}`; poll(); pollHist(); }
+    }, 100);
+    poll(); pollHist();
+  } else {
+    setInterval(poll, 150); setInterval(pollHist, 300);
+  }
+})();
+</script>
+</body>
+</html>
