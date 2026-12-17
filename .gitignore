@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+c2_transition_logs_*/
+c2_gate30_events/
